@@ -14,7 +14,8 @@ public class CliTests
         string local = tmp.Sub("Mods", "CliMod");
         File.WriteAllText(System.IO.Path.Combine(local, "mod.json"), """{"id":"cli.mod","name":"CLI Mod"}""");
         var sw = new StringWriter();
-        int code = CliProgram.Run(["scan", "--game-dir", tmp.Path, "--json"], sw);
+        string emptyWs = tmp.Sub("empty-workshop");
+        int code = CliProgram.Run(["scan", "--game-dir", tmp.Path, "--workshop-dir", emptyWs, "--json"], sw);
         Assert.Equal(0, code);
         using var doc = JsonDocument.Parse(sw.ToString());
         Assert.True(doc.RootElement.GetProperty("scan").GetProperty("mods").GetArrayLength() >= 1);
