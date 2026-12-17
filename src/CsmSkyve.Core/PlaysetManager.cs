@@ -72,7 +72,21 @@ public static class PlaysetManager
                 .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(e => e, StringComparer.OrdinalIgnoreCase).ToList()
         };
         string json = JsonSerializer.Serialize(set, JsonOpts);
-        File.WriteAllText(PathFor(dataDir, name), json);
+        string path = PathFor(dataDir, name);
+        string tmp = path + ".tmp";
+        try
+        {
+            File.WriteAllText(tmp, json);
+            File.Move(tmp, path, overwrite: true);
+        }
+        catch
+        {
+            if (File.Exists(tmp))
+            {
+                try { File.Delete(tmp); } catch (IOException) { /* best effort */ }
+            }
+            throw;
+        }
         return set;
     }
 

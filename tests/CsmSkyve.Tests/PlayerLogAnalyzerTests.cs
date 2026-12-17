@@ -87,4 +87,40 @@ public class PlayerLogAnalyzerTests
         Assert.Contains("\"gameVersion\"", json);
         Assert.Equal("2.0", a.GameVersion);
     }
+
+
+    [Fact]
+    public void DetectsRealCsmLogLines_ModContentGpuHarmony()
+    {
+        string log = """
+            Initialize engine version: 2022.3.62f3 (96770f904ca7)
+            Direct3D:
+                Version:         Direct3D 12 [level 12.1]
+                Renderer:        NVIDIA GeForce RTX 3090 Ti (ID=0x2203)
+                Vendor:          NVIDIA
+            [MOD] 104 mods active, 160 content items loaded
+            [Code Mod: CSM: Statecraft, Central Bank & Civic Pulse (DLC 2)] DLC 2 loaded. Harmony patches: 10/10 active (Priority.Low additive postfixes).
+            [Code Mod: CSM: Logistics & Mobility (DLC 1)] Harmony patches: 5/5 active (Priority.Low additive postfixes)
+            [Code Mod: Civis Metropolis] [CivisMetropolis] TerritoryBuildGateShim: HEALTHY (8/8 targets active)
+            [Code Mod: Civis Metropolis] [CivisMetropolis] NativeToolbarAndParcelShim: HEALTHY (4/4 patches)
+            """;
+        var a = PlayerLogAnalyzer.Analyze(log, "real-csm.log");
+        Assert.Equal(104, a.ActiveMods);
+        Assert.Equal(160, a.ActiveContent);
+        Assert.Contains("NVIDIA GeForce RTX 3090 Ti", a.Gpu);
+        Assert.DoesNotContain("ID=", a.Gpu);
+        Assert.Equal("2022.3.62f3", a.GameVersion);
+        Assert.Equal(10, a.HarmonyPatchCount);
+    }
+
+    [Fact]
+    public void DetectsBareHarmonyPatchCounts_WithoutWordHarmony()
+    {
+        string log = """
+            [Code Mod: Civis Metropolis] TerritoryBuildGateShim: HEALTHY (8/8 targets active)
+            [Code Mod: Civis Metropolis] NativeToolbarAndParcelShim: HEALTHY (4/4 patches)
+            """;
+        var a = PlayerLogAnalyzer.Analyze(log);
+        Assert.Equal(8, a.HarmonyPatchCount);
+    }
 }

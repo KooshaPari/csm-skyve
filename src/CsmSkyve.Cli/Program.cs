@@ -17,6 +17,7 @@ public static class CliProgram
             if (args.Length == 0) { PrintUsage(output); return 0; }
             bool json = args.Contains("--json", StringComparer.OrdinalIgnoreCase);
             string gameDir = Option(args, "--game-dir") ?? ModScanner.DefaultGameDir();
+            string? workshopDir = Option(args, "--workshop-dir");
             string dataDir = Option(args, "--data-dir") ?? PlaysetManager.DefaultDataDir();
             bool dryRun = args.Contains("--dry-run", StringComparer.OrdinalIgnoreCase);
             var positional = args.Where(a => !a.StartsWith("--", StringComparison.Ordinal) && !IsValueOfOption(args, a)).ToList();
@@ -24,7 +25,7 @@ public static class CliProgram
 
             return positional[0].ToLowerInvariant() switch
             {
-                "scan" => CmdScan(output, gameDir, json),
+                "scan" => CmdScan(output, gameDir, workshopDir, json),
                 "log-audit" => CmdLogAudit(output, json, Option(args, "--log")),
                 "playset" => CmdPlayset(output, positional, dataDir, gameDir, json, dryRun),
                 "launch" => CmdLaunch(output, Option(args, "--mode"), dryRun, json, positional),
@@ -38,9 +39,9 @@ public static class CliProgram
         }
     }
 
-    private static int CmdScan(TextWriter output, string gameDir, bool json)
+    private static int CmdScan(TextWriter output, string gameDir, string? workshopDir, bool json)
     {
-        var scan = ModScanner.Scan(gameDir);
+        var scan = ModScanner.Scan(gameDir, workshopDir);
         var findings = CompatibilityCatalog.Analyze(scan.Mods);
         if (json)
         {
@@ -48,7 +49,8 @@ public static class CliProgram
             return 0;
         }
         output.WriteLine($"CSM directory: {scan.GameDir}");
-        output.WriteLine($"Mods found: {scan.Mods.Count} (enabled: {scan.Mods.Count(m => m.Enabled)})");
+        output.WriteLine($"Workshop dirs: {(scan.WorkshopDirs.Count == 0 ? "(none found)" : string.Join("; ", scan.WorkshopDirs))}");
+        output.WriteLine($"Mods found: {scan.Mods.Count} (enabled: {scan.Mods.Count(m => m.Enabled)}; workshop: {scan.Mods.Count(m => m.Source == ModSource.Workshop)}; local: {scan.Mods.Count(m => m.Source == ModSource.Local)})");
         output.WriteLine();
         Table(output, ["ID", "SOURCE", "ENABLED", "NAME", "VERSION", "SIZE(MB)"],
             scan.Mods.Select(m => new[]
@@ -157,7 +159,7 @@ public static class CliProgram
     }
     private static readonly HashSet<string> ValueOptions = new(StringComparer.OrdinalIgnoreCase)
     {
-        "--game-dir", "--data-dir", "--log", "--mode"
+        "--game-dir", "--workshop-dir", "--data-dir", "--log", "--mode"
     };
 
     private static bool IsValueOfOption(string[] args, string arg)
@@ -170,11 +172,11 @@ public static class CliProgram
     private static void PrintUsage(TextWriter output)
     {
         output.WriteLine("csm-skyve - Skyve-style CSM mod diagnosis");
-        output.WriteLine("  scan [--game-dir DIR] [--json]");
+        output.WriteLine("  scan [--game-dir DIR] [--workshop-dir DIR] [--json]");
         output.WriteLine("  log-audit [--log PATH] [--json]");
         output.WriteLine("  playset list | save <name> | diff <a,b> | apply <name> [--dry-run] [--data-dir DIR] [--game-dir DIR] [--json]");
         output.WriteLine("  launch [--mode normal|no-code-mods|nomods] [--dry-run] [--json]");
-        output.WriteLine("Global options: --game-dir DIR --data-dir DIR --json --dry-run");
+        output.WriteLine("Global options: --game-dir DIR --workshop-dir DIR --data-dir DIR --json --dry-run");
     }
     private static void Table(TextWriter output, string[] headers, IEnumerable<string[]> rows)
     {

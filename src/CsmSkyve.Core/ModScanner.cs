@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 
 namespace CsmSkyve.Core;
 
@@ -26,6 +27,7 @@ public sealed class ModEntry
 public sealed class ModScanResult
 {
     public string GameDir { get; set; } = string.Empty;
+    public List<string> WorkshopDirs { get; set; } = [];
     public List<ModEntry> Mods { get; set; } = [];
     public List<string> DisabledEntries { get; set; } = [];
 }
@@ -44,12 +46,14 @@ internal sealed class ModJsonModel
 
 public static class ModScanner
 {
+    private const string WorkshopAppId = "2828020";
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNameCaseInsensitive = true,
         ReadCommentHandling = JsonCommentHandling.Skip,
         AllowTrailingCommas = true
     };
+    private static readonly Regex VdfPathRe = new(@"""path""\s+""(?<p>[^""]+)""", RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
     /// <summary>Default CSM data directory under %LOCALAPPDATA%Low.</summary>
     public static string DefaultGameDir()
@@ -62,16 +66,116 @@ public static class ModScanner
         return Path.Combine(local, "Andy Sztark", "Citystate Metropolis");
     }
 
-    public static ModScanResult Scan(string gameDir)
+    /// <summary>Default Steam Workshop content directory for CSM (app 2828020).</summary>
+    public static string DefaultWorkshopDir()
+    {
+        string pf86 = Env("ProgramFiles(x86)") ?? Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
+        return Path.Combine(pf86, "Steam", "steamapps", "workshop", "content", WorkshopAppId);
+    }
+
+    public static ModScanResult Scan(string gameDir) => Scan(gameDir, null, discoverSteam: true);
+
+    public static ModScanResult Scan(string gameDir, string? workshopDir) => Scan(gameDir, workshopDir, discoverSteam: true);
+
+    /// <summary>
+    /// Scan local mods plus every discoverable Steam Workshop content root.
+    /// workshopDir is an explicit override; when omitted, the legacy in-game dir,
+    /// the default Steam install and all libraryfolders.vdf libraries are probed.
+    /// Set discoverSteam=false for isolated/test scans that must not read real Steam data.
+    /// </summary>
+    public static ModScanResult Scan(string gameDir, string? workshopDir, bool discoverSteam)
     {
         var result = new ModScanResult { GameDir = gameDir };
         var disabled = ReadDisabled(Path.Combine(gameDir, "Mods", "disabled.txt"));
         result.DisabledEntries = disabled;
 
-        ScanSource(result, Path.Combine(gameDir, "workshop", "content", "2828020"), ModSource.Workshop, disabled);
+        var workshopRoots = DiscoverWorkshopDirs(gameDir, workshopDir, discoverSteam);
+        result.WorkshopDirs = [.. workshopRoots];
+        var seenWorkshop = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var root in workshopRoots)
+            ScanSource(result, root, ModSource.Workshop, disabled, seenWorkshop);
         ScanSource(result, Path.Combine(gameDir, "Mods"), ModSource.Local, disabled);
         result.Mods.Sort((a, b) => string.CompareOrdinal(a.Id, b.Id));
         return result;
+    }
+
+    /// <summary>Return all existing Workshop content roots, de-duplicated.</summary>
+    public static IReadOnlyList<string> DiscoverWorkshopDirs(string gameDir, string? workshopDir) =>
+        DiscoverWorkshopDirs(gameDir, workshopDir, discoverSteam: true);
+
+    public static IReadOnlyList<string> DiscoverWorkshopDirs(string gameDir, string? workshopDir, bool discoverSteam)
+    {
+        var roots = new List<string>();
+
+        void Add(string? candidate)
+        {
+            if (string.IsNullOrWhiteSpace(candidate)) return;
+            string full;
+            try { full = Path.GetFullPath(candidate); }
+            catch (ArgumentException) { return; }
+            catch (NotSupportedException) { return; }
+            if (roots.Any(r => string.Equals(r, full, StringComparison.OrdinalIgnoreCase))) return;
+            if (Directory.Exists(full)) roots.Add(full);
+        }
+
+        // An explicit --workshop-dir is authoritative: use only that root.
+        if (!string.IsNullOrWhiteSpace(workshopDir))
+        {
+            Add(workshopDir);
+            return roots;
+        }
+
+        Add(Path.Combine(gameDir, "workshop", "content", WorkshopAppId));
+        if (!discoverSteam) return roots;
+
+        Add(DefaultWorkshopDir());
+        string pf = Env("ProgramFiles") ?? Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+        Add(Path.Combine(pf, "Steam", "steamapps", "workshop", "content", WorkshopAppId));
+
+        foreach (var steamRoot in SteamInstallRoots())
+        {
+            var vdf = Path.Combine(steamRoot, "steamapps", "libraryfolders.vdf");
+            foreach (var library in ParseLibraryFolders(vdf))
+                Add(Path.Combine(library, "steamapps", "workshop", "content", WorkshopAppId));
+        }
+        return roots;
+    }
+
+    /// <summary>Parse quoted "path" entries from a Steam libraryfolders.vdf (VDF or JSON form).</summary>
+    public static List<string> ParseLibraryFolders(string vdfPath)
+    {
+        var paths = new List<string>();
+        if (!File.Exists(vdfPath)) return paths;
+        try
+        {
+            foreach (Match m in VdfPathRe.Matches(File.ReadAllText(vdfPath)))
+            {
+                string raw = m.Groups["p"].Value.Replace("\\\\", "\\").Trim();
+                if (raw.Length > 0 && !paths.Any(p => string.Equals(p, raw, StringComparison.OrdinalIgnoreCase)))
+                    paths.Add(raw);
+            }
+        }
+        catch (IOException) { /* best effort */ }
+        catch (UnauthorizedAccessException) { /* best effort */ }
+        return paths;
+    }
+
+    private static string? Env(string name)
+    {
+        string? v = Environment.GetEnvironmentVariable(name);
+        return string.IsNullOrWhiteSpace(v) ? null : v;
+    }
+
+    private static IEnumerable<string> SteamInstallRoots()
+    {
+        var roots = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        string pf86 = Env("ProgramFiles(x86)") ?? Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86);
+        string pf = Env("ProgramFiles") ?? Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles);
+        string local = Env("LOCALAPPDATA") ?? string.Empty;
+        if (!string.IsNullOrWhiteSpace(pf86)) roots.Add(Path.Combine(pf86, "Steam"));
+        if (!string.IsNullOrWhiteSpace(pf)) roots.Add(Path.Combine(pf, "Steam"));
+        if (!string.IsNullOrWhiteSpace(local)) roots.Add(Path.Combine(local, "Steam"));
+        return roots;
     }
 
     private static List<string> ReadDisabled(string path)
@@ -87,11 +191,13 @@ public static class ModScanner
         return entries;
     }
 
-    private static void ScanSource(ModScanResult result, string root, ModSource source, List<string> disabled)
+    private static void ScanSource(ModScanResult result, string root, ModSource source, List<string> disabled, HashSet<string>? seen = null)
     {
         if (!Directory.Exists(root)) return;
         foreach (var dir in Directory.EnumerateDirectories(root).OrderBy(d => d, StringComparer.Ordinal))
         {
+            var folder = Path.GetFileName(dir);
+            if (seen is not null && !seen.Add(folder)) continue;
             var manifest = Path.Combine(dir, "mod.json");
             if (!File.Exists(manifest)) continue;
             ModJsonModel? model;
@@ -103,12 +209,10 @@ public static class ModScanner
             {
                 model = null;
             }
-            var folder = Path.GetFileName(dir);
             string id = model?.Id ?? (source == ModSource.Workshop ? "ws:" + folder : "local:" + folder);
             string? workshopId = source == ModSource.Workshop ? folder : null;
             var disabledKey = source == ModSource.Workshop ? "ws:" + folder : "local:" + folder;
-            bool enabled = !disabled.Any(e => string.Equals(Normalize(e), Normalize(disabledKey), StringComparison.OrdinalIgnoreCase)
-                                              || string.Equals(Normalize(e), Normalize(id), StringComparison.OrdinalIgnoreCase));
+            bool enabled = !IsDisabled(disabled, disabledKey, id, source, folder);
 
             long size = 0;
             try
@@ -139,7 +243,45 @@ public static class ModScanner
         }
     }
 
+    /// <summary>
+    /// Match disabled.txt entries against a mod. Workshop entries accept "ws:&lt;id&gt;",
+    /// the bare numeric id, or the manifest id, with optional leading '#' and either slash.
+    /// </summary>
+    private static bool IsDisabled(List<string> disabled, string key, string id, ModSource source, string folder)
+    {
+        if (disabled.Count == 0) return false;
+        if (source == ModSource.Workshop)
+        {
+            var keys = new List<string> { key, id, folder }.Where(k => !string.IsNullOrWhiteSpace(k)).Select(Normalize).ToList();
+            foreach (var entry in disabled)
+            {
+                string n = Normalize(entry);
+                if (keys.Any(k => string.Equals(n, k, StringComparison.OrdinalIgnoreCase))) return true;
+            }
+            return false;
+        }
+        return disabled.Any(e => LocalEntryMatches(e, id, folder));
+    }
+
     private static string Normalize(string s) => s.Trim().TrimStart('#').Replace('/', '\\').TrimEnd('\\');
+
+    /// <summary>
+    /// A local disabled entry may use the manifest id (local:&lt;id&gt;) even when the
+    /// folder name differs (e.g. local:csm.civismetropolis vs folder civis.metropolis).
+    /// Also accept a plain manifest id, and normalize dots away when comparing.
+    /// </summary>
+    private static bool LocalEntryMatches(string entry, string id, string folder)
+    {
+        string e = Normalize(entry);
+        foreach (var candidate in new[] { id, folder })
+        {
+            string c = Normalize(candidate);
+            if (string.Equals(e, "local:" + c, StringComparison.OrdinalIgnoreCase)) return true;
+            if (string.Equals(e, c, StringComparison.OrdinalIgnoreCase)) return true;
+            if (string.Equals(e.Replace(".", ""), c.Replace(".", ""), StringComparison.OrdinalIgnoreCase)) return true;
+        }
+        return false;
+    }
     private static string FirstNonEmpty(params string?[] values)
     {
         foreach (var v in values) if (!string.IsNullOrWhiteSpace(v)) return v;

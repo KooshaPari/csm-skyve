@@ -64,4 +64,24 @@ public class PlaysetManagerTests
         Assert.Throws<FileNotFoundException>(() => PlaysetManager.Apply(data, "P", game));
         Assert.Equal(original, File.ReadAllText(disabled));
     }
+
+
+    [Fact]
+    public void Save_IsAtomic_LeavesNoTmpFile()
+    {
+        using var tmp = new TempDir();
+        string data = tmp.Sub("playsets");
+        PlaysetManager.Save(data, "Atomic", ["ws:1", "local:A"]);
+        string jsonPath = System.IO.Path.Combine(data, "Atomic.json");
+        string tmpPath = jsonPath + ".tmp";
+        Assert.True(File.Exists(jsonPath));
+        Assert.False(File.Exists(tmpPath));
+        var loaded = PlaysetManager.Load(data, "Atomic");
+        Assert.NotNull(loaded);
+        Assert.Equal(["local:A", "ws:1"], loaded!.DisabledEntries);
+        // Re-save must overwrite cleanly, still no tmp residue.
+        PlaysetManager.Save(data, "Atomic", ["ws:2"]);
+        Assert.False(File.Exists(tmpPath));
+        Assert.Equal(["ws:2"], PlaysetManager.Load(data, "Atomic")!.DisabledEntries);
+    }
 }

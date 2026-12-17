@@ -35,17 +35,26 @@ public sealed class LogAnalysis
 public static class PlayerLogAnalyzer
 {
     private static readonly Regex VersionRe = new(@"(?i)(game\s*version|version)\s*[:=]\s*(?<v>[0-9][0-9a-z\.\-_]*)", RegexOptions.Compiled);
+    private static readonly Regex UnityVersionRe = new(@"(?i)initialize\s+engine\s+version:\s*(?<v>[0-9][0-9a-z\.\-_]*)", RegexOptions.Compiled);
+    // Real CSM: "    Renderer:        NVIDIA GeForce RTX 3090 Ti (ID=0x2203)"
+    private static readonly Regex RendererRe = new(@"(?i)^\s*Renderer:\s*(?<gpu>[^\r\n]+)", RegexOptions.Compiled | RegexOptions.Multiline);
     private static readonly Regex GpuRe = new(@"(?i)(gpu|graphics\s*device|adapter)\s*[:=]\s*(?<v>[^\r\n,;]+)", RegexOptions.Compiled);
     private static readonly Regex VramRe = new(@"(?i)(vram|video\s*memory)\s*[:=]\s*(?<v>[0-9\.]+\s*(?:mb|gb))", RegexOptions.Compiled);
     private static readonly Regex StartRe = new(@"(?i)\bStarting\b", RegexOptions.Compiled);
     private static readonly Regex DoneRe = new(@"(?i)\bDone\b", RegexOptions.Compiled);
     private static readonly Regex TimeRe = new(@"(?<t>\d{1,2}:\d{2}:\d{2}(?:[.,]\d{1,3})?)", RegexOptions.Compiled);
-    private static readonly Regex ModCountRe = new(@"(?i)(active\s*mods?|mods?\s*loaded|loaded\s*mods?)\s*[:=]?\s*(?<n>\d+)", RegexOptions.Compiled);
-    private static readonly Regex ContentCountRe = new(@"(?i)(content|assets?|workshop\s*items?)\s*(?:count)?\s*[:=]\s*(?<n>\d+)", RegexOptions.Compiled);
+    // Real CSM: "[MOD] 104 mods active, 160 content items loaded"
+    // Real CSM single line carrying both counts: "[MOD] 104 mods active, 160 content items loaded"
+    private static readonly Regex ModContentRe = new(@"(?i)(?<m>\d+)\s+mods?\s+active\s*,\s*(?<c>\d+)\s+content\s+items?\s+loaded", RegexOptions.Compiled);
+    private static readonly Regex ModCountRe = new(@"(?i)(?:\[MOD\]\s*)?(?:active\s*mods?|mods?\s*active|mods?\s*loaded|loaded\s*mods?)\s*[:=]?\s*(?<n>\d+)", RegexOptions.Compiled);
+    private static readonly Regex ContentCountRe = new(@"(?i)(content\s+items?\s+loaded|content\s+items?|content|assets?|workshop\s*items?)\s*(?:count)?\s*[:=]?\s*(?<n>\d+)", RegexOptions.Compiled);
     private static readonly Regex ObjectsRe = new(@"(?i)(loaded\s*(?:game\s*)?objects?|objects?\s*loaded)\s*[:=]?\s*(?<n>\d+)", RegexOptions.Compiled);
     private static readonly Regex FrameGenFpsRe = new(@"(?i)\[CSMFrameGen\].*?(?:rendered|render)\s*fps\s*[:=]\s*(?<r>\d+).*?(?:displayed|display)\s*fps\s*[:=]\s*(?<d>\d+)", RegexOptions.Compiled);
     private static readonly Regex ResRe = new(@"(?i)(?<k>RenderRes|DisplayRes)\s*[:=]\s*(?<v>\d+\s*[xX]\s*\d+)", RegexOptions.Compiled);
     private static readonly Regex HarmonyRe = new(@"(?i)\bHarmony\b.*?\bpatch(?:ed|ing)?\b", RegexOptions.Compiled);
+    // Real CSM counts: "Harmony patches: 10/10", "4/4 patches", "8/8 targets active"
+    private static readonly Regex HarmonyCountRe = new(@"(?i)(?<n>\d+)\s*/\s*(?<t>\d+)\s*(?:harmony\s*)?(?:patches|patch|targets?\s+active)", RegexOptions.Compiled);
+    private static readonly Regex HarmonyCountPrefixRe = new(@"(?i)harmony\s+patches\s*[:=]\s*(?<n>\d+)\s*/\s*(?<t>\d+)", RegexOptions.Compiled);
     private static readonly Regex ExceptionRe = new(@"(?i)(?<type>[A-Za-z_][A-Za-z0-9_.]*Exception|NullReferenceException)\s*:\s*(?<msg>[^\r\n]+)", RegexOptions.Compiled);
     private static readonly Regex StackFrameRe = new(@"(?i)\bat\s+(?<frame>[A-Za-z0-9_.]+)\s*\(", RegexOptions.Compiled);
 
@@ -64,10 +73,29 @@ public static class PlayerLogAnalyzer
         if (string.IsNullOrEmpty(text)) return result;
 
         var m = VersionRe.Match(text); if (m.Success) result.GameVersion = m.Groups["v"].Value.Trim();
-        m = GpuRe.Match(text); if (m.Success) result.Gpu = m.Groups["v"].Value.Trim();
+        if (result.GameVersion == "unknown")
+        {
+            m = UnityVersionRe.Match(text); if (m.Success) result.GameVersion = m.Groups["v"].Value.Trim();
+        }
+        m = RendererRe.Match(text); if (m.Success) result.Gpu = CleanGpu(m.Groups["gpu"].Value);
+        if (result.Gpu == "unknown")
+        {
+            m = GpuRe.Match(text); if (m.Success) result.Gpu = CleanGpu(m.Groups["v"].Value);
+        }
         m = VramRe.Match(text); if (m.Success) result.Vram = m.Groups["v"].Value.Trim();
-        m = ModCountRe.Match(text); if (m.Success && int.TryParse(m.Groups["n"].Value, out int mods)) result.ActiveMods = mods;
-        m = ContentCountRe.Match(text); if (m.Success && int.TryParse(m.Groups["n"].Value, out int content)) result.ActiveContent = content;
+        // Prefer the combined CSM [MOD] line; fall back to individual patterns.
+        m = ModContentRe.Match(text);
+        if (m.Success)
+        {
+            int.TryParse(m.Groups["m"].Value, out int mods);
+            int.TryParse(m.Groups["c"].Value, out int content);
+            result.ActiveMods = mods; result.ActiveContent = content;
+        }
+        else
+        {
+            m = ModCountRe.Match(text); if (m.Success && int.TryParse(m.Groups["n"].Value, out int mods)) result.ActiveMods = mods;
+            m = ContentCountRe.Match(text); if (m.Success && int.TryParse(m.Groups["n"].Value, out int content)) result.ActiveContent = content;
+        }
         m = ObjectsRe.Match(text); if (m.Success && int.TryParse(m.Groups["n"].Value, out int objects)) result.LoadedObjects = objects;
         m = FrameGenFpsRe.Match(text);
         if (m.Success)
@@ -81,7 +109,14 @@ public static class PlayerLogAnalyzer
             if (res.Groups["k"].Value.Equals("RenderRes", StringComparison.OrdinalIgnoreCase)) result.RenderRes = res.Groups["v"].Value;
             else result.DisplayRes = res.Groups["v"].Value;
         }
-        result.HarmonyPatchCount = HarmonyRe.Matches(text).Count;
+
+        // Count Harmony patch events, but prefer explicit x/y active counts when present.
+        int patchEvents = HarmonyRe.Matches(text).Count;
+        foreach (Match hc in HarmonyCountPrefixRe.Matches(text))
+            if (int.TryParse(hc.Groups["n"].Value, out int active) && active > patchEvents) patchEvents = active;
+        foreach (Match hc in HarmonyCountRe.Matches(text))
+            if (int.TryParse(hc.Groups["n"].Value, out int active) && active > patchEvents) patchEvents = active;
+        result.HarmonyPatchCount = patchEvents;
 
         // Startup timing: first Starting -> first following Done
         var lines = text.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries);
@@ -170,6 +205,14 @@ public static class PlayerLogAnalyzer
 
         result.Findings = [.. result.Findings.OrderByDescending(f => (int)f.Severity).ThenByDescending(f => f.Count)];
         return result;
+    }
+
+    private static string CleanGpu(string raw)
+    {
+        string s = raw.Trim();
+        int paren = s.IndexOf('(');
+        if (paren > 0) s = s[..paren].TrimEnd();
+        return s.Length == 0 ? "unknown" : s;
     }
 
     private static DiagnosticFinding NotFoundFinding(string path) => new()
