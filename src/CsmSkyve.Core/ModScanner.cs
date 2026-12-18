@@ -35,6 +35,7 @@ public sealed class ModScanResult
 internal sealed class ModJsonModel
 {
     [JsonPropertyName("id")] public string? Id { get; set; }
+    [JsonPropertyName("title")] public string? Title { get; set; }
     [JsonPropertyName("name")] public string? Name { get; set; }
     [JsonPropertyName("displayName")] public string? DisplayName { get; set; }
     [JsonPropertyName("author")] public string? Author { get; set; }
@@ -60,10 +61,27 @@ public static class ModScanner
     {
         string? local = Environment.GetEnvironmentVariable("LOCALAPPDATA");
         if (string.IsNullOrWhiteSpace(local))
+            local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+
+        // CSM stores data in AppData\LocalLow, not AppData\Local. Convert the
+        // trailing "Local" segment to "LocalLow" without ever doubling "Low".
+        string normalized = local!.TrimEnd('\\', '/');
+        if (OperatingSystem.IsWindows())
         {
-            local = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Low");
+            if (normalized.EndsWith("LocalLow", StringComparison.OrdinalIgnoreCase))
+            {
+                // Already LocalLow, keep as-is.
+            }
+            else if (normalized.EndsWith("Local", StringComparison.OrdinalIgnoreCase))
+            {
+                normalized = normalized[..^5] + "LocalLow";
+            }
+            else
+            {
+                normalized = Path.Combine(normalized, "Low");
+            }
         }
-        return Path.Combine(local, "Andy Sztark", "Citystate Metropolis");
+        return Path.Combine(normalized, "Andy Sztark", "Citystate Metropolis");
     }
 
     /// <summary>Default Steam Workshop content directory for CSM (app 2828020).</summary>
@@ -232,7 +250,8 @@ public static class ModScanner
                 Folder = folder,
                 WorkshopId = workshopId,
                 Source = source,
-                Name = FirstNonEmpty(model?.DisplayName, model?.Name, id),
+                // Real Workshop mod.json uses "title"; prefer it after displayName.
+                Name = FirstNonEmpty(model?.DisplayName, model?.Title, model?.Name, id, folder),
                 Author = FirstNonEmpty(model?.Author, "unknown"),
                 Version = FirstNonEmpty(model?.Version, "unknown"),
                 DllFiles = (model?.DllFiles ?? model?.Assemblies ?? []).Distinct(StringComparer.OrdinalIgnoreCase).ToList(),

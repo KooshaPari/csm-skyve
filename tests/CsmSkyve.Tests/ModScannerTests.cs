@@ -125,4 +125,43 @@ public class ModScannerTests
         Assert.Single(result.Mods);
         Assert.Equal("csm.override", Assert.Single(result.Mods).Id);
     }
+    [Fact]
+    public void Scan_ResolvesNameFromHumanTitle()
+    {
+        using var tmp = new TempDir();
+        string ws = tmp.Sub("workshop", "content", "2828020", "123");
+        WriteManifest(ws, """{"id":"bb21963af1944e1d9b88182fe2b6fdec","title":"(BLUEPRINTS!) Plots Plus + Smart Areas","author":"Ada","version":"3.1"}""");
+        var result = ScanIsolated(tmp.Path);
+        var mod = Assert.Single(result.Mods);
+        Assert.Equal("bb21963af1944e1d9b88182fe2b6fdec", mod.Id);
+        Assert.Equal("(BLUEPRINTS!) Plots Plus + Smart Areas", mod.Name);
+        Assert.Equal("(BLUEPRINTS!) Plots Plus + Smart Areas", mod.DisplayName);
+    }
+
+    [Fact]
+    public void Scan_NamePriority_DisplayNameBeforeTitleBeforeNameBeforeId()
+    {
+        using var tmp = new TempDir();
+        WriteManifest(tmp.Sub("Mods", "A"), """{"id":"hexid1","displayName":"Preferred","title":"Title Value","name":"Name Value"}""");
+        WriteManifest(tmp.Sub("Mods", "B"), """{"id":"hexid2","title":"Title Value","name":"Name Value"}""");
+        WriteManifest(tmp.Sub("Mods", "C"), """{"id":"hexid3","name":"Name Value"}""");
+        WriteManifest(tmp.Sub("Mods", "D"), """{"id":"plainId"}""");
+        var mods = ScanIsolated(tmp.Path).Mods.OrderBy(m => m.Id, StringComparer.Ordinal).ToList();
+        Assert.Equal("Preferred", mods[0].Name);
+        Assert.Equal("Title Value", mods[1].Name);
+        Assert.Equal("Name Value", mods[2].Name);
+        Assert.Equal("plainId", mods[3].Name);
+    }
+
+    [Fact]
+    public void DefaultGameDir_UsesLocalLowOnWindows()
+    {
+        string dir = ModScanner.DefaultGameDir();
+        if (OperatingSystem.IsWindows())
+            Assert.EndsWith(@"LocalLow\Andy Sztark\Citystate Metropolis", dir, StringComparison.OrdinalIgnoreCase);
+        else
+            Assert.EndsWith(System.IO.Path.Combine("LocalLow", "Andy Sztark", "Citystate Metropolis"), dir);
+        Assert.DoesNotContain("LocalLowLow", dir, StringComparison.OrdinalIgnoreCase);
+    }
+
 }

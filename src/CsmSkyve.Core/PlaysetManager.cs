@@ -33,13 +33,7 @@ public static class PlaysetManager
 {
     private static readonly JsonSerializerOptions JsonOpts = new() { WriteIndented = true };
 
-    public static string DefaultDataDir()
-    {
-        string? local = Environment.GetEnvironmentVariable("LOCALAPPDATA");
-        if (string.IsNullOrWhiteSpace(local))
-            local = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Low");
-        return Path.Combine(local, "Andy Sztark", "Citystate Metropolis", "SkyvePlaysets");
-    }
+    public static string DefaultDataDir() => Path.Combine(ModScanner.DefaultGameDir(), "SkyvePlaysets");
 
     private static string PathFor(string dataDir, string name)
     {

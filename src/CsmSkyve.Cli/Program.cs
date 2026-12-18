@@ -182,9 +182,16 @@ public static class CliProgram
     {
         var all = new List<string[]> { headers };
         all.AddRange(rows);
-        int[] widths = Enumerable.Range(0, headers.Length).Select(i => all.Max(r => r[i].Length)).ToArray();
+        int nameIndex = Array.IndexOf(headers, "NAME");
+        int[] widths = Enumerable.Range(0, headers.Length)
+            .Select(i => i == nameIndex ? Math.Min(42, all.Max(r => r[i].Length)) : all.Max(r => r[i].Length))
+            .ToArray();
         output.WriteLine(string.Join(" | ", headers.Select((h, i) => h.PadRight(widths[i]))));
         output.WriteLine(string.Join("-+-", widths.Select(w => new string('-', w))));
-        foreach (var row in rows) output.WriteLine(string.Join(" | ", row.Select((c, i) => c.PadRight(widths[i]))));
+        foreach (var row in rows)
+        {
+            var cells = row.Select((c, i) => c.Length <= widths[i] ? c.PadRight(widths[i]) : c[..(widths[i] - 1)] + "…");
+            output.WriteLine(string.Join(" | ", cells));
+        }
     }
 }

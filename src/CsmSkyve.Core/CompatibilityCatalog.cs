@@ -1,3 +1,5 @@
+using System.Text.RegularExpressions;
+
 namespace CsmSkyve.Core;
 
 public enum FindingSeverity { Info, Warning, Critical }
@@ -28,6 +30,12 @@ public static class CompatibilityCatalog
     private static readonly string[] Fused = ["csm.logisticsmobility", "csm.statecraftpulse"];
     private static readonly string[] VisualWeather = ["weather effects", "vibrancy", "meridian", "csm frame gen", "xess mfg"];
 
+    // Word-boundary hotkey patterns; bare hex mod ids like "...f7f8f9..." must never match.
+    private static readonly Regex F7Re = new(@"\bF7\b", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+    private static readonly Regex F8Re = new(@"\bF8\b", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+    private static readonly Regex F9F10Re = new(@"\b(F9|F10)\b", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+    private static readonly Regex CtrlShiftRe = new(@"\bctrl\+shift\+[1-6]\b", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
     private static bool Matches(string mod, string needle)
     {
         string a = Normalize(mod), b = Normalize(needle);
@@ -35,11 +43,23 @@ public static class CompatibilityCatalog
     }
     private static string Normalize(string s) => s.Replace("_", " ").Replace('-', ' ').Trim();
 
+    /// <summary>
+    /// Hotkey evidence must come from human-readable names only, or from dotted
+    /// manifest ids (civis.metropolis); a bare GUID is opaque and must never
+    /// produce a substring collision like "f7" inside a hex string.
+    /// </summary>
+    private static string HotkeyEvidence(ModEntry m)
+    {
+        string name = Normalize(m.Name);
+        string id = m.Id.Contains('.') ? Normalize(m.Id) : string.Empty;
+        return name + " " + id;
+    }
+
     public static List<CompatibilityFinding> Analyze(IEnumerable<ModEntry> mods)
     {
         var findings = new List<CompatibilityFinding>();
         var enabled = mods.Where(m => m.Enabled).ToList();
-        string Key(ModEntry m) => $"{m.Id} [{m.Name}]";
+        string Key(ModEntry m) => $"{m.DisplayName} [{m.Id}]";
 
         var traffic = enabled.Where(m => HeavyTraffic.Any(h => Matches(Key(m), h))).ToList();
         if (traffic.Count > 2)
@@ -75,17 +95,18 @@ public static class CompatibilityCatalog
                 Recommendation = "Disable legacy mods; keep only the fused replacements."
             });
 
-        // Hotkey collisions: known binding groups. Mods declaring these bindings in manifest or name collide.
-        var knownBindings = new Dictionary<string, string[]>
+        // Hotkey collisions: word-boundary matches against human names (and dotted
+        // ids only); hex GUIDs are opaque and cannot create hotkey evidence.
+        var knownBindings = new (string Label, Regex Pattern)[]
         {
-            ["F7"] = ["f7"],
-            ["F8"] = ["f8"],
-            ["F9/F10"] = ["f9", "f10", "civis.metropolis"],
-            ["Ctrl+Shift+1..6"] = ["ctrl+shift+1", "ctrl+shift+2", "ctrl+shift+3", "ctrl+shift+4", "ctrl+shift+5", "ctrl+shift+6", "hotkey"]
+            ("F7", F7Re),
+            ("F8", F8Re),
+            ("F9/F10", F9F10Re),
+            ("Ctrl+Shift+1..6", CtrlShiftRe)
         };
-        foreach (var (label, needles) in knownBindings)
+        foreach (var (label, pattern) in knownBindings)
         {
-            var collisions = enabled.Where(m => needles.Any(n => Matches(Key(m), n))).ToList();
+            var collisions = enabled.Where(m => pattern.IsMatch(HotkeyEvidence(m))).ToList();
             if (collisions.Count > 1)
                 findings.Add(new CompatibilityFinding
                 {
@@ -96,6 +117,20 @@ public static class CompatibilityCatalog
                     Recommendation = $"Rebind or disable one of the mods using {label}."
                 });
         }
+
+        // Known code-mod advisory: PlotPlus.dll patches Raycaster.HoverLot_Patch2.
+        var plotPlus = enabled.Where(m => m.DllFiles.Any(d =>
+            d.EndsWith("PlotPlus.dll", StringComparison.OrdinalIgnoreCase)) ||
+            Matches(m.Name, "Plots Plus")).ToList();
+        if (plotPlus.Count > 0)
+            findings.Add(new CompatibilityFinding
+            {
+                Rule = "PlotPlusHoverLotPatch", Severity = FindingSeverity.Critical,
+                Title = "PlotPlus.dll patches Raycaster.HoverLot_Patch2",
+                Detail = "PlotPlus.dll Harmony-patches Raycaster.HoverLot_Patch2 and is a known NullReferenceException storm source (see Player.log diagnostics).",
+                Mods = plotPlus.Select(Key).ToList(),
+                Recommendation = "Disable Plots Plus or update it for the current game build; verify the HoverLot_Patch2 exception storm clears."
+            });
 
         var visuals = enabled.Where(m => VisualWeather.Any(h => Matches(Key(m), h))).ToList();
         if (visuals.Count > 1)

@@ -59,4 +59,38 @@ public class CompatibilityCatalogTests
         var findings = CompatibilityCatalog.Analyze([M("a", "Weather Effects"), M("b", "CSM Frame Gen")]);
         Assert.Contains(findings, f => f.Rule == "VisualWeatherOverlap");
     }
+    [Fact]
+    public void Hotkey_HexGuidSubstringsDoNotTriggerCollision()
+    {
+        var findings = CompatibilityCatalog.Analyze([
+            M("a1b2f7f8f9c4d5e6", "My Decorative Road"),
+            M("f7e8d9c0b1a29876", "Another Decorative Bridge")
+        ]);
+        Assert.DoesNotContain(findings, f => f.Rule == "HotkeyCollision");
+    }
+
+    [Fact]
+    public void Hotkey_DottedIdStillDetectsCollision()
+    {
+        var findings = CompatibilityCatalog.Analyze([
+            M("civis.metropolis", "Civis Metropolis"),
+            M("hexid2", "My F9 Overlay"),
+            M("hexid3", "Second F10 Map Tool")
+        ]);
+        Assert.Contains(findings, f => f.Rule == "HotkeyCollision" && f.Title.Contains("F9"));
+    }
+
+    [Fact]
+    public void Findings_UseHumanTitlesNotRawIds()
+    {
+        var findings = CompatibilityCatalog.Analyze([
+            M("aaaa1111bbbb2222", "Smart Traffic"),
+            M("cccc3333dddd4444", "Traffic Tools"),
+            M("eeee5555ffff6666", "CSM Realistic Traffic")
+        ]);
+        var finding = Assert.Single(findings, f => f.Rule == "OverlappingTrafficStack");
+        Assert.StartsWith("Smart Traffic", finding.Mods[0]);
+        Assert.StartsWith("Traffic Tools", finding.Mods[1]);
+    }
+
 }
