@@ -15,14 +15,33 @@ public sealed class ModEntry
     public string Name { get; set; } = string.Empty;
     public string Author { get; set; } = string.Empty;
     public string Version { get; set; } = string.Empty;
+    /// <summary>Description parsed from mod.json ("description"), empty when absent.</summary>
+    public string Description { get; set; } = string.Empty;
     public List<string> DllFiles { get; set; } = [];
     public List<string> CsmpkgFiles { get; set; } = [];
     public long DiskSizeBytes { get; set; }
     public bool Enabled { get; set; } = true;
 
+    /// <summary>True when mod.json declares DLL files or the mod folder contains *.dll.</summary>
+    [JsonIgnore]
+    public bool HasCodeDll => DllFiles.Count > 0;
+
+    /// <summary>True when mod.json declares *.csmpkg / Source assets or the folder contains them.</summary>
+    [JsonIgnore]
+    public bool HasAssets => CsmpkgFiles.Count > 0 || !string.IsNullOrWhiteSpace(AssetSource);
+
+    /// <summary>Asset source path from mod.json ("Source"), empty when absent.</summary>
+    public string AssetSource { get; set; } = string.Empty;
+
+    /// <summary>Compatibility conflict severity for this mod derived from the live catalog.</summary>
+    [JsonIgnore]
+    public ConflictSeverity ConflictSeverity => CompatibilityCatalog.SeverityFor(this);
+
     [JsonIgnore]
     public string DisplayName => string.IsNullOrWhiteSpace(Name) ? Id : Name;
 }
+
+public enum ConflictSeverity { None, Info, Warning, Critical }
 
 public sealed class ModScanResult
 {
@@ -38,8 +57,10 @@ internal sealed class ModJsonModel
     [JsonPropertyName("title")] public string? Title { get; set; }
     [JsonPropertyName("name")] public string? Name { get; set; }
     [JsonPropertyName("displayName")] public string? DisplayName { get; set; }
+    [JsonPropertyName("description")] public string? Description { get; set; }
     [JsonPropertyName("author")] public string? Author { get; set; }
     [JsonPropertyName("version")] public string? Version { get; set; }
+    [JsonPropertyName("Source")] public string? AssetSource { get; set; }
     [JsonPropertyName("dllFiles")] public List<string>? DllFiles { get; set; }
     [JsonPropertyName("assemblies")] public List<string>? Assemblies { get; set; }
     [JsonPropertyName("csmpkgFiles")] public List<string>? CsmpkgFiles { get; set; }
@@ -233,16 +254,28 @@ public static class ModScanner
             bool enabled = !IsDisabled(disabled, disabledKey, id, source, folder);
 
             long size = 0;
+            var dlls = new List<string>();
+            var pkgs = new List<string>();
             try
             {
                 foreach (var f in Directory.EnumerateFiles(dir, "*", SearchOption.AllDirectories))
                 {
                     var info = new FileInfo(f);
                     size += info.Length;
+                    string rel = Path.GetRelativePath(dir, f);
+                    string ext = Path.GetExtension(f);
+                    if (ext.Equals(".dll", StringComparison.OrdinalIgnoreCase)) dlls.Add(rel);
+                    if (ext.Equals(".csmpkg", StringComparison.OrdinalIgnoreCase)) pkgs.Add(rel);
                 }
             }
             catch (IOException) { /* best effort */ }
             catch (UnauthorizedAccessException) { /* best effort */ }
+
+            var declaredDlls = (model?.DllFiles ?? model?.Assemblies ?? []).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            var declaredPkgs = (model?.CsmpkgFiles ?? []).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            // Manifest declarations and on-disk scanning are unioned: either source is evidence.
+            var allDlls = declaredDlls.Concat(dlls).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            var allPkgs = declaredPkgs.Concat(pkgs).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
 
             result.Mods.Add(new ModEntry
             {
@@ -254,8 +287,10 @@ public static class ModScanner
                 Name = FirstNonEmpty(model?.DisplayName, model?.Title, model?.Name, id, folder),
                 Author = FirstNonEmpty(model?.Author, "unknown"),
                 Version = FirstNonEmpty(model?.Version, "unknown"),
-                DllFiles = (model?.DllFiles ?? model?.Assemblies ?? []).Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
-                CsmpkgFiles = (model?.CsmpkgFiles ?? []).Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
+                Description = FirstNonEmpty(model?.Description),
+                AssetSource = FirstNonEmpty(model?.AssetSource),
+                DllFiles = allDlls,
+                CsmpkgFiles = allPkgs,
                 DiskSizeBytes = size,
                 Enabled = enabled
             });
@@ -303,7 +338,7 @@ public static class ModScanner
     }
     private static string FirstNonEmpty(params string?[] values)
     {
-        foreach (var v in values) if (!string.IsNullOrWhiteSpace(v)) return v;
+        foreach (var v in values) if (!string.IsNullOrWhiteSpace(v)) return v.Trim();
         return string.Empty;
     }
 
