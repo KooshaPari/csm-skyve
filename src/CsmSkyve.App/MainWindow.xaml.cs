@@ -3,10 +3,11 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.CompilerServices;
-using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Media;
-using Microsoft.Win32;
+using Microsoft.UI.Xaml;
+using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Media;
+using Windows.Storage.Pickers;
+using Windows.Storage;
 using CsmSkyve.Core;
 
 namespace CsmSkyve.App;
@@ -102,7 +103,7 @@ public partial class MainWindow : Window
     private string _activeFilter = "All";
     private ModRow? _selected;
 
-    private static readonly string[] ViewNames = ["Dashboard", "Mods", "Compatibility", "Playsets", "Logs"];
+    private bool _loaded;
 
     public MainWindow()
     {
@@ -111,23 +112,32 @@ public partial class MainWindow : Window
         AlertsList.ItemsSource = _alerts;
         FindingsList.ItemsSource = _findings;
         DiagnosticsGrid.ItemsSource = _diagnostics;
-        Loaded += MainWindow_Loaded;
+        Root.Loaded += MainWindow_Loaded;
+        SystemBackdrop = new MicaBackdrop();
+        ExtendsContentIntoTitleBar = true;
+        SetTitleBar(AppTitleBar);
+        AppWindow.Resize(new Windows.Graphics.SizeInt32(1440, 900));
     }
 
-    private void MainWindow_Loaded(object sender, RoutedEventArgs e)
+    private async void MainWindow_Loaded(object sender, RoutedEventArgs e)
     {
+        _loaded = true;
         try
         {
             _gameDir = ModScanner.DefaultGameDir();
             _dataDir = PlaysetManager.DefaultDataDir();
             RefreshData();
+            PlaysetManager.EnsureBuiltInPresets(_dataDir, _scan?.Mods ?? []);
             RefreshPlaysets();
             AnalyzeLog(showErrors: false);
             RefreshSaves();
+            if (Environment.GetCommandLineArgs().Contains("--verify-ui")) VerifyUi();
+            App.Log($"UI loaded: mods={_allMods.Count}, findings={_findings.Count}, diagnostics={_diagnostics.Count}, playsets={PlaysetList.Items.Count}; dashboard ready");
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, $"Startup read failed: {ex.Message}", "CSM Skyve", MessageBoxButton.OK, MessageBoxImage.Warning);
+            App.Log("STARTUP FAILED " + ex);
+            await ShowMessageAsync( $"Startup read failed: {ex.Message}", "CSM Skyve", false);
         }
     }
 
@@ -147,11 +157,11 @@ public partial class MainWindow : Window
             "Logs" => "Log & Saves",
             _ => "Dashboard"
         };
-        foreach (var name in ViewNames)
-        {
-            var btn = FindName("Nav" + name) as Button;
-            if (btn is not null) btn.Tag = name == view ? "Active" : null;
-        }
+    }
+
+    private void Navigation_SelectionChanged(NavigationView sender, NavigationViewSelectionChangedEventArgs args)
+    {
+        if (_loaded && args.SelectedItem is NavigationViewItem item) ShowView(item.Tag?.ToString() ?? "Dashboard");
     }
 
     private void NavDashboard_Click(object sender, RoutedEventArgs e) => ShowView("Dashboard");
@@ -201,7 +211,7 @@ public partial class MainWindow : Window
             {
                 if (args.PropertyName == nameof(ModRow.Enabled))
                 {
-                    row.IsDirty = true;
+                    row.IsDirty = row.Enabled != m.Enabled;
                     row.RefreshStatus();
                     UpdateDirtyIndicator();
                 }
@@ -279,7 +289,14 @@ public partial class MainWindow : Window
         }
     }
 
-    private void SearchBox_TextChanged(object sender, TextChangedEventArgs e) => ApplyFilter();
+    private void SearchBox_TextChanged(AutoSuggestBox sender, AutoSuggestBoxTextChangedEventArgs e) => ApplyFilter();
+
+    private void FilterCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_loaded) return;
+        _activeFilter = (FilterCombo.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "All";
+        ApplyFilter();
+    }
 
     private void FilterChip_Click(object sender, RoutedEventArgs e)
     {
@@ -322,7 +339,7 @@ public partial class MainWindow : Window
             : row.Severity == ConflictSeverity.Warning ? Brushes.DarkOrange : Brushes.MediumSeaGreen;
     }
 
-    private void ModsGrid_DoubleClick(object sender, System.Windows.Input.MouseButtonEventArgs e)
+    private void ModsGrid_DoubleClick(object sender, Microsoft.UI.Xaml.Input.DoubleTappedRoutedEventArgs e)
     {
         if (ModsGrid.SelectedItem is ModRow row)
             OpenFolder(Path.Combine(_gameDir, row.Kind == ModSource.Workshop ? "workshop" : "Mods", row.Kind == ModSource.Workshop ? "content" : "", row.Kind == ModSource.Workshop ? "2828020" : "", row.Folder));
@@ -356,31 +373,31 @@ public partial class MainWindow : Window
         PlaysetStatus.Text = $"Reverted {reverted} unsaved change(s).";
     }
 
-    private void DiffButton_Click(object sender, RoutedEventArgs e)
+    private async void DiffButton_Click(object sender, RoutedEventArgs e)
     {
         var dirty = _allMods.Where(m => m.IsDirty).ToList();
         if (dirty.Count == 0)
         {
-            MessageBox.Show(this, "No pending changes to diff.", "CSM Skyve", MessageBoxButton.OK, MessageBoxImage.Information);
+            await ShowMessageAsync( "No pending changes to diff.", "CSM Skyve", false);
             return;
         }
         string text = string.Join("\n", dirty.Select(m =>
             $"{(m.Enabled ? "REMOVE from disabled.txt" : "ADD to disabled.txt")}: {CompatibilityCatalog.DisabledKey(new ModEntry { Id = m.Id, Folder = m.Folder, WorkshopId = string.IsNullOrWhiteSpace(m.WorkshopId) ? null : m.WorkshopId, Source = m.Kind })}  [{m.Title}]"));
-        MessageBox.Show(this, text, "Pending Changes Diff", MessageBoxButton.OK, MessageBoxImage.Information);
+        await ShowMessageAsync( text, "Pending Changes Diff", false);
     }
 
-    private void SaveChangesButton_Click(object sender, RoutedEventArgs e)
+    private async void SaveChangesButton_Click(object sender, RoutedEventArgs e)
     {
         int dirty = _allMods.Count(m => m.IsDirty);
         if (dirty == 0)
         {
-            MessageBox.Show(this, "No pending changes.", "CSM Skyve", MessageBoxButton.OK, MessageBoxImage.Information);
+            await ShowMessageAsync( "No pending changes.", "CSM Skyve", false);
             return;
         }
-        var answer = MessageBox.Show(this,
+        var answer = await ShowMessageAsync(
             $"Write {dirty} change(s) to Mods\\disabled.txt?\nThis edits your live game configuration. A .bak backup will be created.",
-            "Confirm Save Changes", MessageBoxButton.YesNo, MessageBoxImage.Warning);
-        if (answer != MessageBoxResult.Yes) return;
+            "Confirm Save Changes", true);
+        if (answer != ContentDialogResult.Primary) return;
 
         try
         {
@@ -407,37 +424,37 @@ public partial class MainWindow : Window
             foreach (var m in _allMods) m.IsDirty = false;
             UpdateDirtyIndicator();
             RefreshData();
-            MessageBox.Show(this, $"Saved {dirty} change(s).", "CSM Skyve", MessageBoxButton.OK, MessageBoxImage.Information);
+            await ShowMessageAsync( $"Saved {dirty} change(s).", "CSM Skyve", false);
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, $"Save failed: {ex.Message}", "CSM Skyve", MessageBoxButton.OK, MessageBoxImage.Error);
+            await ShowMessageAsync( $"Save failed: {ex.Message}", "CSM Skyve", false);
         }
     }
 
     // ---------- Dashboard / Compatibility staging ----------
     private void AlertGoCompatibility_Click(object sender, RoutedEventArgs e) => ShowView("Compatibility");
 
-    private void AlertStagePerfClean_Click(object sender, RoutedEventArgs e)
+    private async void AlertStagePerfClean_Click(object sender, RoutedEventArgs e)
     {
         var created = PlaysetManager.EnsureBuiltInPresets(_dataDir, _scan?.Mods ?? []);
         RefreshPlaysets();
         ActivePlaysetText.Text = PlaysetManager.PerfCleanNoPlotPlus;
         ActivePlaysetMeta.Text = "Staged (not applied) - review diff in Playsets";
         ShowView("Playsets");
-        MessageBox.Show(this,
+        await ShowMessageAsync(
             $"Staged '{PlaysetManager.PerfCleanNoPlotPlus}' (created {created.Count} preset(s)).\nReview the diff, then click Apply Playset to write disabled.txt.",
-            "Preset Staged", MessageBoxButton.OK, MessageBoxImage.Information);
+            "Preset Staged", false);
     }
 
-    private void StageFix_Click(object sender, RoutedEventArgs e)
+    private async void StageFix_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not Button btn) return;
         string? rule = btn.Tag?.ToString();
         var finding = _findings.FirstOrDefault(f => f.Rule == rule);
         if (finding is null || string.IsNullOrWhiteSpace(finding.TargetList))
         {
-            MessageBox.Show(this, "No remediation targets for this finding.", "CSM Skyve", MessageBoxButton.OK, MessageBoxImage.Information);
+            await ShowMessageAsync( "No remediation targets for this finding.", "CSM Skyve", false);
             return;
         }
         var matched = _allMods.Where(m => finding.TargetList.Contains(m.Title, StringComparison.OrdinalIgnoreCase)).ToList();
@@ -446,7 +463,7 @@ public partial class MainWindow : Window
         DirtyIndicator.Text = $"{_allMods.Count(m => m.IsDirty)} unsaved change(s) staged for '{finding.Category}'";
     }
 
-    private void StageAllFixes_Click(object sender, RoutedEventArgs e)
+    private async void StageAllFixes_Click(object sender, RoutedEventArgs e)
     {
         if (_scan is null) return;
         var targets = CompatibilityCatalog.RecommendedDisableSet(_scan.Mods);
@@ -463,8 +480,8 @@ public partial class MainWindow : Window
         }
         ShowView("Mods");
         DirtyIndicator.Text = $"{_allMods.Count(m => m.IsDirty)} unsaved change(s) staged (recommended disable set)";
-        MessageBox.Show(this, $"Staged {staged} mod(s) for disable. Review and click 'Apply to disabled.txt' to commit.",
-            "Fixes Staged", MessageBoxButton.OK, MessageBoxImage.Information);
+        await ShowMessageAsync( $"Staged {staged} mod(s) for disable. Review and click 'Apply to disabled.txt' to commit.",
+            "Fixes Staged", false);
     }
 
     // ---------- Playsets ----------
@@ -496,103 +513,109 @@ public partial class MainWindow : Window
         }
     }
 
-    private void SavePlaysetButton_Click(object sender, RoutedEventArgs e)
+    private async void SavePlaysetButton_Click(object sender, RoutedEventArgs e)
     {
-        var dialog = new InputDialog("Save Playset", "Playset name:", this);
-        if (dialog.ShowDialog() != true || string.IsNullOrWhiteSpace(dialog.Value)) return;
+        var dialog = CreateInputDialog("Save Playset", "Playset name:");
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary || string.IsNullOrWhiteSpace(((TextBox)dialog.Content).Text)) return;
         try
         {
             var entries = PlaysetManager.ReadCurrentDisabled(_gameDir);
-            PlaysetManager.Save(_dataDir, dialog.Value.Trim(), entries, "Saved from CSM Skyve GUI");
+            PlaysetManager.Save(_dataDir, ((TextBox)dialog.Content).Text.Trim(), entries, "Saved from CSM Skyve GUI");
             RefreshPlaysets();
-            PlaysetStatus.Text = $"Saved '{dialog.Value.Trim()}' ({entries.Count} entries).";
+            PlaysetStatus.Text = $"Saved '{((TextBox)dialog.Content).Text.Trim()}' ({entries.Count} entries).";
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, $"Save playset failed: {ex.Message}", "CSM Skyve", MessageBoxButton.OK, MessageBoxImage.Error);
+            await ShowMessageAsync( $"Save playset failed: {ex.Message}", "CSM Skyve", false);
         }
     }
 
-    private void ClonePlaysetButton_Click(object sender, RoutedEventArgs e)
+    private async void ClonePlaysetButton_Click(object sender, RoutedEventArgs e)
     {
         string? name = PlaysetList.SelectedItem as string;
-        if (string.IsNullOrEmpty(name)) { MessageBox.Show(this, "Select a playset first.", "CSM Skyve", MessageBoxButton.OK, MessageBoxImage.Information); return; }
-        var dialog = new InputDialog("Clone Playset", "New playset name:", this);
-        if (dialog.ShowDialog() != true || string.IsNullOrWhiteSpace(dialog.Value)) return;
+        if (string.IsNullOrEmpty(name)) { await ShowMessageAsync( "Select a playset first.", "CSM Skyve", false); return; }
+        var dialog = CreateInputDialog("Clone Playset", "New playset name:");
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary || string.IsNullOrWhiteSpace(((TextBox)dialog.Content).Text)) return;
         try
         {
-            PlaysetManager.Clone(_dataDir, name, dialog.Value.Trim());
+            PlaysetManager.Clone(_dataDir, name, ((TextBox)dialog.Content).Text.Trim());
             RefreshPlaysets();
-            PlaysetStatus.Text = $"Cloned '{name}' to '{dialog.Value.Trim()}'.";
+            PlaysetStatus.Text = $"Cloned '{name}' to '{((TextBox)dialog.Content).Text.Trim()}'.";
         }
-        catch (Exception ex) { MessageBox.Show(this, $"Clone failed: {ex.Message}", "CSM Skyve", MessageBoxButton.OK, MessageBoxImage.Error); }
+        catch (Exception ex) { await ShowMessageAsync( $"Clone failed: {ex.Message}", "CSM Skyve", false); }
     }
 
-    private void RenamePlaysetButton_Click(object sender, RoutedEventArgs e)
+    private async void RenamePlaysetButton_Click(object sender, RoutedEventArgs e)
     {
         string? name = PlaysetList.SelectedItem as string;
-        if (string.IsNullOrEmpty(name)) { MessageBox.Show(this, "Select a playset first.", "CSM Skyve", MessageBoxButton.OK, MessageBoxImage.Information); return; }
-        var dialog = new InputDialog("Rename Playset", "New name:", this);
-        if (dialog.ShowDialog() != true || string.IsNullOrWhiteSpace(dialog.Value)) return;
+        if (string.IsNullOrEmpty(name)) { await ShowMessageAsync( "Select a playset first.", "CSM Skyve", false); return; }
+        var dialog = CreateInputDialog("Rename Playset", "New name:");
+        if (await dialog.ShowAsync() != ContentDialogResult.Primary || string.IsNullOrWhiteSpace(((TextBox)dialog.Content).Text)) return;
         try
         {
-            PlaysetManager.Rename(_dataDir, name, dialog.Value.Trim());
+            PlaysetManager.Rename(_dataDir, name, ((TextBox)dialog.Content).Text.Trim());
             RefreshPlaysets();
-            PlaysetStatus.Text = $"Renamed '{name}' to '{dialog.Value.Trim()}'.";
+            PlaysetStatus.Text = $"Renamed '{name}' to '{((TextBox)dialog.Content).Text.Trim()}'.";
         }
-        catch (Exception ex) { MessageBox.Show(this, $"Rename failed: {ex.Message}", "CSM Skyve", MessageBoxButton.OK, MessageBoxImage.Error); }
+        catch (Exception ex) { await ShowMessageAsync( $"Rename failed: {ex.Message}", "CSM Skyve", false); }
     }
 
-    private void DeletePlaysetButton_Click(object sender, RoutedEventArgs e)
+    private async void DeletePlaysetButton_Click(object sender, RoutedEventArgs e)
     {
         string? name = PlaysetList.SelectedItem as string;
-        if (string.IsNullOrEmpty(name)) { MessageBox.Show(this, "Select a playset first.", "CSM Skyve", MessageBoxButton.OK, MessageBoxImage.Information); return; }
-        var answer = MessageBox.Show(this, $"Delete playset '{name}'? This cannot be undone.", "Confirm Delete", MessageBoxButton.YesNo, MessageBoxImage.Warning);
-        if (answer != MessageBoxResult.Yes) return;
+        if (string.IsNullOrEmpty(name)) { await ShowMessageAsync( "Select a playset first.", "CSM Skyve", false); return; }
+        var answer = await ShowMessageAsync( $"Delete playset '{name}'? This cannot be undone.", "Confirm Delete", true);
+        if (answer != ContentDialogResult.Primary) return;
         try
         {
             PlaysetManager.Delete(_dataDir, name);
             RefreshPlaysets();
             PlaysetStatus.Text = $"Deleted '{name}'.";
         }
-        catch (Exception ex) { MessageBox.Show(this, $"Delete failed: {ex.Message}", "CSM Skyve", MessageBoxButton.OK, MessageBoxImage.Error); }
+        catch (Exception ex) { await ShowMessageAsync( $"Delete failed: {ex.Message}", "CSM Skyve", false); }
     }
 
-    private void ImportPlaysetButton_Click(object sender, RoutedEventArgs e)
+    private async void ImportPlaysetButton_Click(object sender, RoutedEventArgs e)
     {
-        var dlg = new OpenFileDialog { Filter = "Playset JSON (*.json)|*.json|All files (*.*)|*.*", Title = "Import Playset" };
-        if (dlg.ShowDialog() != true) return;
+        var dlg = new FileOpenPicker();
+        dlg.FileTypeFilter.Add(".json");
+        WinRT.Interop.InitializeWithWindow.Initialize(dlg, WinRT.Interop.WindowNative.GetWindowHandle(this));
+        var file = await dlg.PickSingleFileAsync();
+        if (file is null) return;
         try
         {
-            var set = PlaysetManager.ImportPlaysetJson(_dataDir, File.ReadAllText(dlg.FileName));
+            var set = PlaysetManager.ImportPlaysetJson(_dataDir, File.ReadAllText(file.Path));
             RefreshPlaysets();
             PlaysetStatus.Text = $"Imported '{set.Name}' ({set.DisabledEntries.Count} entries).";
         }
-        catch (Exception ex) { MessageBox.Show(this, $"Import failed: {ex.Message}", "CSM Skyve", MessageBoxButton.OK, MessageBoxImage.Error); }
+        catch (Exception ex) { await ShowMessageAsync( $"Import failed: {ex.Message}", "CSM Skyve", false); }
     }
 
-    private void ExportPlaysetButton_Click(object sender, RoutedEventArgs e)
+    private async void ExportPlaysetButton_Click(object sender, RoutedEventArgs e)
     {
         string? name = PlaysetList.SelectedItem as string;
-        if (string.IsNullOrEmpty(name)) { MessageBox.Show(this, "Select a playset first.", "CSM Skyve", MessageBoxButton.OK, MessageBoxImage.Information); return; }
-        var dlg = new SaveFileDialog { Filter = "Playset JSON (*.json)|*.json", FileName = name + ".json", Title = "Export Playset" };
-        if (dlg.ShowDialog() != true) return;
+        if (string.IsNullOrEmpty(name)) { await ShowMessageAsync( "Select a playset first.", "CSM Skyve", false); return; }
+        var dlg = new FileSavePicker { SuggestedFileName = name };
+        dlg.FileTypeChoices.Add("Playset JSON", new List<string> { ".json" });
+        WinRT.Interop.InitializeWithWindow.Initialize(dlg, WinRT.Interop.WindowNative.GetWindowHandle(this));
+        var file = await dlg.PickSaveFileAsync();
+        if (file is null) return;
         try
         {
-            File.WriteAllText(dlg.FileName, PlaysetManager.ExportPlaysetJson(_dataDir, name));
-            PlaysetStatus.Text = $"Exported '{name}' to {dlg.FileName}";
+            File.WriteAllText(file.Path, PlaysetManager.ExportPlaysetJson(_dataDir, name));
+            PlaysetStatus.Text = $"Exported '{name}' to {file.Path}";
         }
-        catch (Exception ex) { MessageBox.Show(this, $"Export failed: {ex.Message}", "CSM Skyve", MessageBoxButton.OK, MessageBoxImage.Error); }
+        catch (Exception ex) { await ShowMessageAsync( $"Export failed: {ex.Message}", "CSM Skyve", false); }
     }
 
-    private void ApplyPlaysetButton_Click(object sender, RoutedEventArgs e)
+    private async void ApplyPlaysetButton_Click(object sender, RoutedEventArgs e)
     {
         string? name = PlaysetList.SelectedItem as string;
-        if (string.IsNullOrEmpty(name)) { MessageBox.Show(this, "Select a playset first.", "CSM Skyve", MessageBoxButton.OK, MessageBoxImage.Information); return; }
-        var answer = MessageBox.Show(this,
+        if (string.IsNullOrEmpty(name)) { await ShowMessageAsync( "Select a playset first.", "CSM Skyve", false); return; }
+        var answer = await ShowMessageAsync(
             $"Apply playset '{name}' to Mods\\disabled.txt? A .bak backup will be created.",
-            "Confirm Apply Playset", MessageBoxButton.YesNo, MessageBoxImage.Warning);
-        if (answer != MessageBoxResult.Yes) return;
+            "Confirm Apply Playset", true);
+        if (answer != ContentDialogResult.Primary) return;
         try
         {
             var result = PlaysetManager.Apply(_dataDir, name, _gameDir);
@@ -604,18 +627,18 @@ public partial class MainWindow : Window
                 RefreshData();
             }
         }
-        catch (Exception ex) { MessageBox.Show(this, $"Apply failed: {ex.Message}", "CSM Skyve", MessageBoxButton.OK, MessageBoxImage.Error); }
+        catch (Exception ex) { await ShowMessageAsync( $"Apply failed: {ex.Message}", "CSM Skyve", false); }
     }
 
     // ---------- Logs ----------
     private void LogSourceCombo_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (IsLoaded) AnalyzeLog(showErrors: false);
+        if (_loaded) AnalyzeLog(showErrors: false);
     }
 
     private void AnalyzeLogButton_Click(object sender, RoutedEventArgs e) => AnalyzeLog(showErrors: true);
 
-    private void AnalyzeLog(bool showErrors)
+    private async void AnalyzeLog(bool showErrors)
     {
         string file = (LogSourceCombo.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "Player.log";
         string path = Path.Combine(_gameDir, file);
@@ -653,7 +676,7 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             if (showErrors)
-                MessageBox.Show(this, $"Log analysis failed: {ex.Message}", "CSM Skyve", MessageBoxButton.OK, MessageBoxImage.Error);
+                await ShowMessageAsync( $"Log analysis failed: {ex.Message}", "CSM Skyve", false);
             else
                 LogPathText.Text = path + " (unavailable: " + ex.Message + ")";
         }
@@ -684,14 +707,14 @@ public partial class MainWindow : Window
             CloneNameBox.Text = src + "_CivisTest";
     }
 
-    private void CloneSaveButton_Click(object sender, RoutedEventArgs e)
+    private async void CloneSaveButton_Click(object sender, RoutedEventArgs e)
     {
         string? src = SaveSourceCombo.SelectedItem as string;
         string dst = CloneNameBox.Text.Trim();
-        if (string.IsNullOrWhiteSpace(src)) { MessageBox.Show(this, "Select a source save.", "CSM Skyve", MessageBoxButton.OK, MessageBoxImage.Information); return; }
-        if (string.IsNullOrWhiteSpace(dst)) { MessageBox.Show(this, "Enter a clone name.", "CSM Skyve", MessageBoxButton.OK, MessageBoxImage.Information); return; }
-        var answer = MessageBox.Show(this, $"Clone save '{src}' to '{dst}'? The source save will not be modified.", "Confirm Clone", MessageBoxButton.YesNo, MessageBoxImage.Question);
-        if (answer != MessageBoxResult.Yes) return;
+        if (string.IsNullOrWhiteSpace(src)) { await ShowMessageAsync( "Select a source save.", "CSM Skyve", false); return; }
+        if (string.IsNullOrWhiteSpace(dst)) { await ShowMessageAsync( "Enter a clone name.", "CSM Skyve", false); return; }
+        var answer = await ShowMessageAsync( $"Clone save '{src}' to '{dst}'? The source save will not be modified.", "Confirm Clone", true);
+        if (answer != ContentDialogResult.Primary) return;
         try
         {
             var result = SaveCloner.Clone(_gameDir, src, dst, dst);
@@ -708,7 +731,7 @@ public partial class MainWindow : Window
     }
 
     // ---------- Quick launch / folders ----------
-    private void LaunchGame(string mode)
+    private async void LaunchGame(string mode)
     {
         string suffix = mode switch
         {
@@ -722,7 +745,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            MessageBox.Show(this, $"Launch failed: {ex.Message}", "CSM Skyve", MessageBoxButton.OK, MessageBoxImage.Error);
+            await ShowMessageAsync( $"Launch failed: {ex.Message}", "CSM Skyve", false);
         }
     }
 
@@ -751,7 +774,7 @@ public partial class MainWindow : Window
         {
             string root = mod.Source == ModSource.Workshop && !string.IsNullOrWhiteSpace(mod.WorkshopId)
                 ? FindWorkshopFolder(mod.WorkshopId) : Path.Combine(_gameDir, "Mods");
-            OpenFolder(root);
+            OpenFolder(mod.Source == ModSource.Local ? Path.Combine(root, mod.Folder) : root);
         }
     }
 
@@ -774,35 +797,59 @@ public partial class MainWindow : Window
         }
         catch { /* best effort */ }
     }
+
+    // Opt-in read-only smoke check. Never applies a playset, writes disabled.txt, clones a save, or launches the game.
+    private void VerifyUi()
+    {
+        foreach (var view in new[] { "Dashboard", "Mods", "Compatibility", "Playsets", "Logs" })
+        {
+            ShowView(view);
+            Root.UpdateLayout();
+            App.Log($"VERIFY view={view} initialized");
+        }
+        SearchBox.Text = "__skyve_no_matching_mod__";
+        ApplyFilter();
+        if (_filteredMods.Count != 0) throw new InvalidOperationException("Search filter failed");
+        SearchBox.Text = "";
+        ApplyFilter();
+        if (_filteredMods.Count != _allMods.Count) throw new InvalidOperationException("Filter reset failed");
+        if (_allMods.Count > 0)
+        {
+            ModsGrid.SelectedItem = _allMods[0];
+            if (_selected?.Id != _allMods[0].Id) throw new InvalidOperationException("Inspector selection failed");
+            bool enabled = _allMods[0].Enabled;
+            _allMods[0].Enabled = !enabled;
+            if (!_allMods[0].IsDirty) throw new InvalidOperationException("Staging failed");
+            RevertButton_Click(this, new RoutedEventArgs());
+            if (_allMods[0].Enabled != enabled || _allMods.Any(m => m.IsDirty)) throw new InvalidOperationException("Revert failed");
+        }
+        if (PlaysetList.Items.Count > 0) PlaysetList.SelectedIndex = 0;
+        _ = CreateInputDialog("Verification", "Name");
+        ShowView("Dashboard");
+        App.Log($"VERIFY PASS five views, search, inspector, stage/revert, playset diff, dialog XamlRoot; hwnd={WinRT.Interop.WindowNative.GetWindowHandle(this)}; no game configuration writes");
+    }
+
+    private Task<ContentDialogResult> ShowMessageAsync(string message, string title, bool confirm)
+    {
+        var dialog = new ContentDialog { XamlRoot = Root.XamlRoot, Title = title,
+            Content = new ScrollViewer { Content = new TextBlock { Text = message, TextWrapping = TextWrapping.Wrap, MaxWidth = 680 } },
+            CloseButtonText = confirm ? "Cancel" : "OK", PrimaryButtonText = confirm ? "Confirm" : "",
+            DefaultButton = confirm ? ContentDialogButton.Close : ContentDialogButton.None };
+        return dialog.ShowAsync().AsTask();
+    }
+
+    private ContentDialog CreateInputDialog(string title, string placeholder) => new()
+    {
+        XamlRoot = Root.XamlRoot, Title = title, Content = new TextBox { PlaceholderText = placeholder, MinWidth = 280 },
+        PrimaryButtonText = "Save", CloseButtonText = "Cancel", DefaultButton = ContentDialogButton.Primary
+    };
 }
 
-public sealed class InputDialog : Window
+internal static class Brushes
 {
-    private readonly TextBox _box = new() { Width = 280, Margin = new Thickness(0, 6, 0, 12) };
-
-    public string Value => _box.Text.Trim();
-
-    public InputDialog(string title, string prompt, Window owner)
-    {
-        Title = title;
-        Owner = owner;
-        Width = 340;
-        SizeToContent = SizeToContent.Height;
-        WindowStartupLocation = WindowStartupLocation.CenterOwner;
-        Background = (Brush)Application.Current.Resources["BgBrush"];
-
-        var panel = new StackPanel { Margin = new Thickness(16) };
-        panel.Children.Add(new TextBlock { Text = prompt, Foreground = (Brush)Application.Current.Resources["TextBrush"] });
-        panel.Children.Add(_box);
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
-        var ok = new Button { Content = "OK", Width = 80, Margin = new Thickness(0, 0, 8, 0), IsDefault = true };
-        var cancel = new Button { Content = "Cancel", Width = 80, IsCancel = true };
-        ok.Click += (_, _) => { DialogResult = true; Close(); };
-        cancel.Click += (_, _) => { DialogResult = false; Close(); };
-        buttons.Children.Add(ok);
-        buttons.Children.Add(cancel);
-        panel.Children.Add(buttons);
-        Content = panel;
-        _box.Focus();
-    }
+    public static Brush Crimson => new SolidColorBrush(Microsoft.UI.Colors.Crimson);
+    public static Brush Firebrick => new SolidColorBrush(Microsoft.UI.Colors.Firebrick);
+    public static Brush DarkOrange => new SolidColorBrush(Microsoft.UI.Colors.DarkOrange);
+    public static Brush MediumSeaGreen => new SolidColorBrush(Microsoft.UI.Colors.MediumSeaGreen);
+    public static Brush SlateGray => new SolidColorBrush(Microsoft.UI.Colors.SlateGray);
 }

@@ -1,67 +1,29 @@
 <Window x:Class="CsmSkyve.App.MainWindow"
-        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="CSM Skyve - Mod Diagnosis" Height="820" Width="1440"
-        MinHeight="640" MinWidth="1080"
-        Background="{DynamicResource BgBrush}"
-        Foreground="{DynamicResource TextBrush}">
-    <Grid>
-        <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="210"/>
-            <ColumnDefinition Width="*"/>
-        </Grid.ColumnDefinitions>
-
-        <!-- ===== Left Navigation Rail ===== -->
-        <Border Grid.Column="0" Background="{DynamicResource SidebarBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,1,0">
-            <Grid>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="Auto"/>
-                    <RowDefinition Height="*"/>
-                    <RowDefinition Height="Auto"/>
-                </Grid.RowDefinitions>
-
-                <!-- Brand -->
-                <StackPanel Grid.Row="0" Margin="0,22,0,18">
-                    <TextBlock Text="SKYVE" FontSize="24" FontWeight="Bold" Foreground="{DynamicResource AccentBrightBrush}" HorizontalAlignment="Center"/>
-                    <TextBlock Text="CSM CONTROL" FontSize="10" Foreground="{DynamicResource MutedBrush}" HorizontalAlignment="Center" Margin="0,2,0,0"/>
-                </StackPanel>
-
-                <!-- Active playset badge -->
-                <Border Grid.Row="1" Style="{DynamicResource Card}" Margin="12,0,12,14" Padding="10">
-                    <StackPanel>
-                        <TextBlock Text="ACTIVE PLAYSET" FontSize="9" Foreground="{DynamicResource MutedBrush}"/>
-                        <TextBlock x:Name="ActivePlaysetText" Text="(none staged)" FontSize="12" FontWeight="SemiBold" Margin="0,4,0,0" TextTrimming="CharacterEllipsis"/>
-                        <TextBlock x:Name="ActivePlaysetMeta" Text="Read-only on startup" FontSize="10" Foreground="{DynamicResource MutedBrush}" Margin="0,2,0,0"/>
-                    </StackPanel>
-                </Border>
-
-                <!-- Primary views -->
-                <StackPanel Grid.Row="2">
-                    <TextBlock Text="VIEWS" FontSize="9" Foreground="{DynamicResource MutedBrush}" Margin="20,4,0,8"/>
-                    <Button x:Name="NavDashboard" Style="{DynamicResource NavButton}" Content="Dashboard" Tag="Active" Click="NavDashboard_Click"/>
-                    <Button x:Name="NavMods" Style="{DynamicResource NavButton}" Content="Mods &amp; Packages" Click="NavMods_Click"/>
-                    <Button x:Name="NavCompatibility" Style="{DynamicResource NavButton}" Content="Compatibility" Click="NavCompatibility_Click"/>
-                    <Button x:Name="NavPlaysets" Style="{DynamicResource NavButton}" Content="Playsets" Click="NavPlaysets_Click"/>
-                    <Button x:Name="NavLogs" Style="{DynamicResource NavButton}" Content="Log &amp; Saves" Click="NavLogs_Click"/>
-                </StackPanel>
-
-                <!-- Quick Launch -->
-                <Border Grid.Row="3" Style="{DynamicResource Card}" Margin="12,0,12,14" Padding="10">
-                    <StackPanel>
-                        <TextBlock Text="QUICK LAUNCH" FontSize="9" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,8"/>
-                        <Button x:Name="QuickNormal" Style="{DynamicResource ChipButton}" Content="Normal" HorizontalContentAlignment="Left" Click="QuickLaunch_Click" Tag="Normal"/>
-                        <Button x:Name="QuickNoCode" Style="{DynamicResource ChipButton}" Content="No Code Mods" HorizontalContentAlignment="Left" Click="QuickLaunch_Click" Tag="No Code Mods"/>
-                        <Button x:Name="QuickNoMods" Style="{DynamicResource ChipButton}" Content="No Mods" HorizontalContentAlignment="Left" Click="QuickLaunch_Click" Tag="No Mods"/>
-                        <Button x:Name="OpenModsFolder" Style="{DynamicResource ChipButton}" Content="Open Mods Folder" HorizontalContentAlignment="Left" Click="OpenModsFolder_Click"/>
-                        <Button x:Name="OpenLogsFolder" Style="{DynamicResource ChipButton}" Content="Open Logs Folder" HorizontalContentAlignment="Left" Click="OpenLogsFolder_Click"/>
-                    </StackPanel>
-                </Border>
-            </Grid>
-        </Border>
-
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="CSM Skyve">
+ <Grid x:Name="Root" RequestedTheme="Dark">
+<Grid.Resources><Style TargetType="Border"><Setter Property="CornerRadius" Value="8"/><Setter Property="Padding" Value="12"/><Setter Property="Background" Value="{StaticResource SkyveCardBrush}"/></Style></Grid.Resources>
+ <Grid.RowDefinitions><RowDefinition Height="40"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+ <Grid x:Name="AppTitleBar" Height="40"><TextBlock Text="CSM SKYVE" Margin="16,0" VerticalAlignment="Center"/></Grid>
+ <NavigationView x:Name="Navigation" Grid.Row="1" PaneDisplayMode="Left" IsBackButtonVisible="Collapsed" IsSettingsVisible="False" SelectionChanged="Navigation_SelectionChanged">
+ <NavigationView.MenuItems>
+ <NavigationViewItem Content="Dashboard" Tag="Dashboard" IsSelected="True"/>
+ <NavigationViewItem Content="Mods &amp; Packages" Tag="Mods"/>
+ <NavigationViewItem Content="Compatibility" Tag="Compatibility"/>
+ <NavigationViewItem Content="Playsets" Tag="Playsets"/>
+ <NavigationViewItem Content="Log &amp; Saves" Tag="Logs"/>
+ </NavigationView.MenuItems>
+ <NavigationView.PaneFooter><StackPanel Spacing="6" Margin="12">
+ <TextBlock x:Name="ActivePlaysetText" Text="(none staged)"/>
+ <TextBlock x:Name="ActivePlaysetMeta" Text="Read-only on startup" TextWrapping="Wrap"/>
+ <Button Content="Launch Normal" Click="QuickLaunch_Click" Tag="Normal"/>
+ <Button Content="No Code Mods" Click="QuickLaunch_Click" Tag="No Code Mods"/>
+ <Button Content="Open Mods" Click="OpenModsFolder_Click"/>
+ <Button Content="Open Logs" Click="OpenLogsFolder_Click"/>
+ <Button Content="Refresh" Click="RefreshButton_Click"/>
+ </StackPanel></NavigationView.PaneFooter>
         <!-- ===== Main content ===== -->
-        <Grid Grid.Column="1" Margin="18,16,18,10">
+        <Grid Margin="18,16,18,10">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>
                 <RowDefinition Height="*"/>
@@ -69,22 +31,22 @@
             </Grid.RowDefinitions>
 
             <!-- Top bar -->
-            <Border Grid.Row="0" Style="{DynamicResource Card}" Padding="12,10" Margin="0,0,0,12">
+            <Border Grid.Row="0" Padding="12,10" Margin="0,0,0,12">
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*"/>
                         <ColumnDefinition Width="Auto"/>
                     </Grid.ColumnDefinitions>
                     <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                        <TextBlock x:Name="ViewTitle" Text="Dashboard" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrightBrush}"/>
-                        <Border Style="{DynamicResource HealthyPill}" Margin="14,0,0,0">
-                            <TextBlock x:Name="SummaryPill" Text="0 mods" Foreground="{DynamicResource HealthyBrush}" FontSize="11"/>
+                        <TextBlock x:Name="ViewTitle" Text="Dashboard" FontSize="18" FontWeight="SemiBold" Foreground="{StaticResource SkyveAccentBrightBrush}"/>
+                        <Border Margin="14,0,0,0">
+                            <TextBlock x:Name="SummaryPill" Text="0 mods" Foreground="{StaticResource SkyveHealthyBrush}" FontSize="11"/>
                         </Border>
                     </StackPanel>
                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                        <TextBlock Text="Game:" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
-                        <TextBlock x:Name="GameDirText" Text="(scanning...)" Foreground="{DynamicResource MutedBrush}" MaxWidth="300" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
-                        <Button x:Name="RefreshButton" Content="Refresh" Style="{DynamicResource PrimaryButton}" Margin="12,0,0,0" Click="RefreshButton_Click"/>
+                        <TextBlock Text="Game:" Foreground="{StaticResource SkyveMutedBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                        <TextBlock x:Name="GameDirText" Text="(scanning...)" Foreground="{StaticResource SkyveMutedBrush}" MaxWidth="300" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                        <Button x:Name="RefreshButton" Content="Refresh" Margin="12,0,0,0" Click="RefreshButton_Click"/>
                     </StackPanel>
                 </Grid>
             </Border>
@@ -98,69 +60,69 @@
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="*"/>
                     </Grid.RowDefinitions>
-                    <UniformGrid Grid.Row="0" Columns="4" Margin="0,0,0,14">
-                        <Border Style="{DynamicResource Card}" Margin="0,0,8,0">
+                    <Grid Grid.Row="0" Margin="0,0,0,14"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+                        <Border Grid.Column="0" Margin="0,0,8,0">
                             <StackPanel>
-                                <TextBlock Text="TOTAL MODS" FontSize="10" Foreground="{DynamicResource MutedBrush}"/>
-                                <TextBlock x:Name="KpiTotalMods" Text="0" FontSize="30" FontWeight="Bold" Foreground="{DynamicResource AccentBrightBrush}" Margin="0,6,0,0"/>
-                                <TextBlock x:Name="KpiTotalBreakdown" Text="-" FontSize="10" Foreground="{DynamicResource MutedBrush}"/>
+                                <TextBlock Text="TOTAL MODS" FontSize="10" Foreground="{StaticResource SkyveMutedBrush}"/>
+                                <TextBlock x:Name="KpiTotalMods" Text="0" FontSize="30" FontWeight="Bold" Foreground="{StaticResource SkyveAccentBrightBrush}" Margin="0,6,0,0"/>
+                                <TextBlock x:Name="KpiTotalBreakdown" Text="-" FontSize="10" Foreground="{StaticResource SkyveMutedBrush}"/>
                             </StackPanel>
                         </Border>
-                        <Border Style="{DynamicResource Card}" Margin="4,0,4,0">
+                        <Border Grid.Column="1" Margin="4,0,4,0">
                             <StackPanel>
-                                <TextBlock Text="ENABLED / DISABLED" FontSize="10" Foreground="{DynamicResource MutedBrush}"/>
-                                <TextBlock x:Name="KpiEnabled" Text="0 / 0" FontSize="26" FontWeight="Bold" Foreground="{DynamicResource HealthyBrush}" Margin="0,8,0,0"/>
-                                <TextBlock x:Name="KpiEnabledBar" Text="-" FontSize="10" Foreground="{DynamicResource MutedBrush}"/>
+                                <TextBlock Text="ENABLED / DISABLED" FontSize="10" Foreground="{StaticResource SkyveMutedBrush}"/>
+                                <TextBlock x:Name="KpiEnabled" Text="0 / 0" FontSize="26" FontWeight="Bold" Foreground="{StaticResource SkyveHealthyBrush}" Margin="0,8,0,0"/>
+                                <TextBlock x:Name="KpiEnabledBar" Text="-" FontSize="10" Foreground="{StaticResource SkyveMutedBrush}"/>
                             </StackPanel>
                         </Border>
-                        <Border Style="{DynamicResource Card}" Margin="4,0,4,0">
+                        <Border Grid.Column="2" Margin="4,0,4,0">
                             <StackPanel>
-                                <TextBlock Text="CRITICAL / WARNINGS" FontSize="10" Foreground="{DynamicResource MutedBrush}"/>
+                                <TextBlock Text="CRITICAL / WARNINGS" FontSize="10" Foreground="{StaticResource SkyveMutedBrush}"/>
                                 <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
-                                    <TextBlock x:Name="KpiCritical" Text="0" FontSize="26" FontWeight="Bold" Foreground="{DynamicResource CriticalBrush}"/>
-                                    <TextBlock Text=" / " FontSize="20" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Bottom"/>
-                                    <TextBlock x:Name="KpiWarnings" Text="0" FontSize="26" FontWeight="Bold" Foreground="{DynamicResource WarningBrush}"/>
+                                    <TextBlock x:Name="KpiCritical" Text="0" FontSize="26" FontWeight="Bold" Foreground="{StaticResource SkyveCriticalBrush}"/>
+                                    <TextBlock Text=" / " FontSize="20" Foreground="{StaticResource SkyveMutedBrush}" VerticalAlignment="Bottom"/>
+                                    <TextBlock x:Name="KpiWarnings" Text="0" FontSize="26" FontWeight="Bold" Foreground="{StaticResource SkyveWarningBrush}"/>
                                 </StackPanel>
-                                <TextBlock Text="compatibility findings" FontSize="10" Foreground="{DynamicResource MutedBrush}"/>
+                                <TextBlock Text="compatibility findings" FontSize="10" Foreground="{StaticResource SkyveMutedBrush}"/>
                             </StackPanel>
                         </Border>
-                        <Border Style="{DynamicResource Card}" Margin="8,0,0,0">
+                        <Border Grid.Column="3" Margin="8,0,0,0">
                             <StackPanel>
-                                <TextBlock Text="LAST LOG HEALTH" FontSize="10" Foreground="{DynamicResource MutedBrush}"/>
-                                <TextBlock x:Name="KpiLogHealth" Text="Unknown" FontSize="22" FontWeight="Bold" Foreground="{DynamicResource WarningBrush}" Margin="0,8,0,0"/>
-                                <TextBlock x:Name="KpiLogDetail" Text="GPU + FrameGen check" FontSize="10" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis"/>
+                                <TextBlock Text="LAST LOG HEALTH" FontSize="10" Foreground="{StaticResource SkyveMutedBrush}"/>
+                                <TextBlock x:Name="KpiLogHealth" Text="Unknown" FontSize="22" FontWeight="Bold" Foreground="{StaticResource SkyveWarningBrush}" Margin="0,8,0,0"/>
+                                <TextBlock x:Name="KpiLogDetail" Text="GPU + FrameGen check" FontSize="10" Foreground="{StaticResource SkyveMutedBrush}" TextTrimming="CharacterEllipsis"/>
                             </StackPanel>
                         </Border>
-                    </UniformGrid>
+                    </Grid>
 
-                    <Border Grid.Row="1" Style="{DynamicResource Card}">
+                    <Border Grid.Row="1">
                         <Grid>
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="*"/>
                             </Grid.RowDefinitions>
-                            <TextBlock Grid.Row="0" Text="ACTIONABLE ALERTS" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrightBrush}" Margin="0,0,0,10"/>
+                            <InfoBar Grid.Row="0" IsOpen="True" IsClosable="False" Severity="Warning" Title="Actionable compatibility alerts" Message="Review PlotPlus, traffic and fiscal stack findings before applying changes."/>
                             <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
                                 <ItemsControl x:Name="AlertsList">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
-                                            <Border Background="{DynamicResource PanelAltBrush}" CornerRadius="8" Padding="12" Margin="0,0,0,8">
+                                            <Border Background="{StaticResource SkyvePanelAltBrush}" CornerRadius="8" Padding="12" Margin="0,0,0,8">
                                                 <Grid>
                                                     <Grid.ColumnDefinitions>
                                                         <ColumnDefinition Width="Auto"/>
                                                         <ColumnDefinition Width="*"/>
                                                         <ColumnDefinition Width="Auto"/>
                                                     </Grid.ColumnDefinitions>
-                                                    <Border Grid.Column="0" Style="{DynamicResource CriticalPill}" VerticalAlignment="Top" Margin="0,0,12,0">
-                                                        <TextBlock Text="{Binding SeverityLabel}" Foreground="{DynamicResource CriticalBrush}" FontSize="10" FontWeight="Bold"/>
+                                                    <Border Grid.Column="0" VerticalAlignment="Top" Margin="0,0,12,0">
+                                                        <TextBlock Text="{Binding SeverityLabel}" Foreground="{StaticResource SkyveCriticalBrush}" FontSize="10" FontWeight="Bold"/>
                                                     </Border>
                                                     <StackPanel Grid.Column="1">
                                                         <TextBlock Text="{Binding Title}" FontWeight="SemiBold"/>
-                                                        <TextBlock Text="{Binding Detail}" Foreground="{DynamicResource MutedBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,3,0,0"/>
+                                                        <TextBlock Text="{Binding Detail}" Foreground="{StaticResource SkyveMutedBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,3,0,0"/>
                                                     </StackPanel>
                                                     <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                                                        <Button Content="Go to Compatibility" Style="{DynamicResource ChipButton}" Click="AlertGoCompatibility_Click" Tag="{Binding Rule}"/>
-                                                        <Button Content="Stage PerfClean Preset" Style="{DynamicResource PrimaryButton}" Click="AlertStagePerfClean_Click" Tag="{Binding Rule}"/>
+                                                        <Button Content="Go to Compatibility" Click="AlertGoCompatibility_Click" Tag="{Binding Rule}"/>
+                                                        <Button Content="Stage PerfClean Preset" Click="AlertStagePerfClean_Click" Tag="{Binding Rule}"/>
                                                     </StackPanel>
                                                 </Grid>
                                             </Border>
@@ -182,22 +144,14 @@
                     </Grid.RowDefinitions>
 
                     <!-- Toolbar -->
-                    <Border Grid.Row="0" Style="{DynamicResource Card}" Padding="10" Margin="0,0,0,10">
+                    <Border Grid.Row="0" Padding="10" Margin="0,0,0,10">
                         <StackPanel>
                             <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="Search" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                                <TextBox x:Name="SearchBox" Width="220" TextChanged="SearchBox_TextChanged"/>
-                                <TextBlock Text=" Filters" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="14,0,8,0"/>
-                                <WrapPanel x:Name="FilterChips" VerticalAlignment="Center">
-                                    <Button x:Name="ChipAll" Content="All" Style="{DynamicResource ChipButton}" Click="FilterChip_Click" Tag="All"/>
-                                    <Button x:Name="ChipEnabled" Content="Enabled" Style="{DynamicResource ChipButton}" Click="FilterChip_Click" Tag="Enabled"/>
-                                    <Button x:Name="ChipDisabled" Content="Disabled" Style="{DynamicResource ChipButton}" Click="FilterChip_Click" Tag="Disabled"/>
-                                    <Button x:Name="ChipWorkshop" Content="Workshop" Style="{DynamicResource ChipButton}" Click="FilterChip_Click" Tag="Workshop"/>
-                                    <Button x:Name="ChipLocal" Content="Local" Style="{DynamicResource ChipButton}" Click="FilterChip_Click" Tag="Local"/>
-                                    <Button x:Name="ChipCode" Content="Code DLLs" Style="{DynamicResource ChipButton}" Click="FilterChip_Click" Tag="Code DLLs"/>
-                                    <Button x:Name="ChipAssets" Content="Assets" Style="{DynamicResource ChipButton}" Click="FilterChip_Click" Tag="Assets"/>
-                                    <Button x:Name="ChipConflicts" Content="Conflicts" Style="{DynamicResource ChipButton}" Click="FilterChip_Click" Tag="Conflicts"/>
-                                </WrapPanel>
+                                <TextBlock Text="Search" Foreground="{StaticResource SkyveMutedBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                                <AutoSuggestBox x:Name="SearchBox" Width="220" TextChanged="SearchBox_TextChanged"/>
+                                <TextBlock Text=" Filters" Foreground="{StaticResource SkyveMutedBrush}" VerticalAlignment="Center" Margin="14,0,8,0"/>
+                                <ComboBox x:Name="FilterCombo" SelectedIndex="0" SelectionChanged="FilterCombo_SelectionChanged">
+<ComboBoxItem Content="All"/><ComboBoxItem Content="Enabled"/><ComboBoxItem Content="Disabled"/><ComboBoxItem Content="Workshop"/><ComboBoxItem Content="Local"/><ComboBoxItem Content="Code DLLs"/><ComboBoxItem Content="Assets"/><ComboBoxItem Content="Conflicts"/></ComboBox>
                             </StackPanel>
                             <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
                                 <Button x:Name="EnableSelectedButton" Content="Enable Selected" Click="BulkEnable_Click"/>
@@ -208,19 +162,19 @@
                     </Border>
 
                     <!-- Pending changes bar -->
-                    <Border Grid.Row="1" Style="{DynamicResource WarningPill}" CornerRadius="8" Padding="10" Margin="0,0,0,10">
+                    <InfoBar x:Name="PendingInfo" Grid.Row="1" IsOpen="True" IsClosable="False" Severity="Warning" Title="Pending changes" Margin="0,0,0,10"><InfoBar.Content>
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*"/>
                                 <ColumnDefinition Width="Auto"/>
                             </Grid.ColumnDefinitions>
-                            <TextBlock x:Name="DirtyIndicator" Text="0 unsaved changes" Foreground="{DynamicResource WarningBrush}" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="DirtyIndicator" Text="0 unsaved changes" Foreground="{StaticResource SkyveWarningBrush}" FontWeight="SemiBold" VerticalAlignment="Center"/>
                             <StackPanel Grid.Column="1" Orientation="Horizontal">
                                 <Button x:Name="DiffButton" Content="Diff" Click="DiffButton_Click"/>
-                                <Button x:Name="ApplyChangesButton" Content="Apply to disabled.txt" Style="{DynamicResource PrimaryButton}" Click="SaveChangesButton_Click"/>
+                                <Button x:Name="ApplyChangesButton" Content="Apply to disabled.txt" Click="SaveChangesButton_Click"/>
                             </StackPanel>
                         </Grid>
-                    </Border>
+                    </InfoBar.Content></InfoBar>
 
                     <!-- Master-detail -->
                     <Grid Grid.Row="2">
@@ -228,45 +182,32 @@
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="340"/>
                         </Grid.ColumnDefinitions>
-                        <Border Grid.Column="0" Style="{DynamicResource Card}" Padding="2" Margin="0,0,10,0">
-                            <DataGrid x:Name="ModsGrid" AutoGenerateColumns="False" CanUserAddRows="False"
-                                      SelectionMode="Extended" SelectionChanged="ModsGrid_SelectionChanged"
-                                      MouseDoubleClick="ModsGrid_DoubleClick">
-                                <DataGrid.Columns>
-                                    <DataGridTemplateColumn Header="State" Width="80">
-                                        <DataGridTemplateColumn.CellTemplate>
-                                            <DataTemplate>
-                                                <Border Style="{DynamicResource HealthyPill}" HorizontalAlignment="Left">
-                                                    <TextBlock Text="{Binding StatusLabel}" Foreground="{Binding StatusBrush}" FontSize="10" FontWeight="Bold"/>
-                                                </Border>
-                                            </DataTemplate>
-                                        </DataGridTemplateColumn.CellTemplate>
-                                    </DataGridTemplateColumn>
-                                    <DataGridCheckBoxColumn Header="Enabled" Binding="{Binding Enabled, UpdateSourceTrigger=PropertyChanged}" Width="60"/>
-                                    <DataGridTextColumn Header="Title" Binding="{Binding Title}" Width="260"/>
-                                    <DataGridTextColumn Header="Author" Binding="{Binding Author}" Width="110"/>
-                                    <DataGridTextColumn Header="Type" Binding="{Binding TypeBadge}" Width="80"/>
-                                    <DataGridTextColumn Header="Version" Binding="{Binding Version}" Width="70"/>
-                                    <DataGridTextColumn Header="Size MB" Binding="{Binding SizeMb}" Width="70"/>
-                                </DataGrid.Columns>
-                            </DataGrid>
+                        <Border Grid.Column="0" Padding="2" Margin="0,0,10,0">
+                            <ListView x:Name="ModsGrid" SelectionMode="Multiple" SelectionChanged="ModsGrid_SelectionChanged" DoubleTapped="ModsGrid_DoubleClick">
+ <ListView.ItemTemplate><DataTemplate><StackPanel Spacing="4" Padding="8">
+ <CheckBox Content="{Binding Title}" IsChecked="{Binding Enabled, Mode=TwoWay}"/>
+ <StackPanel Orientation="Horizontal" Spacing="12">
+ <TextBlock Text="{Binding StatusLabel}" Foreground="{Binding StatusBrush}"/>
+ <TextBlock Text="{Binding Author}"/><TextBlock Text="{Binding TypeBadge}"/>
+ <TextBlock Text="{Binding Version}"/><TextBlock Text="{Binding SizeMb}"/>
+ </StackPanel></StackPanel></DataTemplate></ListView.ItemTemplate></ListView>
                         </Border>
 
                         <!-- Inspector drawer -->
-                        <Border Grid.Column="1" Style="{DynamicResource Card}" Padding="14">
+                        <Border Grid.Column="1" Padding="14">
                             <ScrollViewer VerticalScrollBarVisibility="Auto">
                                 <StackPanel x:Name="InspectorPanel">
-                                    <TextBlock Text="MOD INSPECTOR" FontSize="11" Foreground="{DynamicResource AccentBrightBrush}" FontWeight="SemiBold" Margin="0,0,0,10"/>
+                                    <TextBlock Text="MOD INSPECTOR" FontSize="11" Foreground="{StaticResource SkyveAccentBrightBrush}" FontWeight="SemiBold" Margin="0,0,0,10"/>
                                     <TextBlock x:Name="InspectorTitle" Text="Select a mod" FontSize="16" FontWeight="Bold" TextWrapping="Wrap"/>
-                                    <TextBlock x:Name="InspectorMeta" Text="" Foreground="{DynamicResource MutedBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,6,0,0"/>
-                                    <TextBlock Text="DESCRIPTION" FontSize="9" Foreground="{DynamicResource MutedBrush}" Margin="0,14,0,4"/>
+                                    <TextBlock x:Name="InspectorMeta" Text="" Foreground="{StaticResource SkyveMutedBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,6,0,0"/>
+                                    <TextBlock Text="DESCRIPTION" FontSize="9" Foreground="{StaticResource SkyveMutedBrush}" Margin="0,14,0,4"/>
                                     <TextBlock x:Name="InspectorDescription" Text="" TextWrapping="Wrap" FontSize="12"/>
-                                    <TextBlock Text="DLL FILES" FontSize="9" Foreground="{DynamicResource MutedBrush}" Margin="0,14,0,4"/>
+                                    <TextBlock Text="DLL FILES" FontSize="9" Foreground="{StaticResource SkyveMutedBrush}" Margin="0,14,0,4"/>
                                     <TextBlock x:Name="InspectorDlls" Text="(none)" TextWrapping="Wrap" FontSize="11" FontFamily="Consolas"/>
-                                    <TextBlock Text="ASSET PACKAGES" FontSize="9" Foreground="{DynamicResource MutedBrush}" Margin="0,10,0,4"/>
+                                    <TextBlock Text="ASSET PACKAGES" FontSize="9" Foreground="{StaticResource SkyveMutedBrush}" Margin="0,10,0,4"/>
                                     <TextBlock x:Name="InspectorPackages" Text="(none)" TextWrapping="Wrap" FontSize="11" FontFamily="Consolas"/>
-                                    <TextBlock Text="COMPATIBILITY" FontSize="9" Foreground="{DynamicResource MutedBrush}" Margin="0,14,0,4"/>
-                                    <TextBlock x:Name="InspectorWarnings" Text="No findings" TextWrapping="Wrap" FontSize="11" Foreground="{DynamicResource HealthyBrush}"/>
+                                    <TextBlock Text="COMPATIBILITY" FontSize="9" Foreground="{StaticResource SkyveMutedBrush}" Margin="0,14,0,4"/>
+                                    <TextBlock x:Name="InspectorWarnings" Text="No findings" TextWrapping="Wrap" FontSize="11" Foreground="{StaticResource SkyveHealthyBrush}"/>
                                     <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
                                         <Button x:Name="OpenModFolderButton" Content="Open Folder" Click="OpenModFolderButton_Click"/>
                                         <Button x:Name="OpenWorkshopButton" Content="Open Workshop Page" Click="OpenWorkshopButton_Click"/>
@@ -276,7 +217,7 @@
                         </Border>
                     </Grid>
 
-                    <TextBlock Grid.Row="3" Text="Read-only on startup. Mods\\disabled.txt is written only when you explicitly apply changes." Foreground="{DynamicResource MutedBrush}" FontSize="10" Margin="0,8,0,0"/>
+                    <TextBlock Grid.Row="3" Text="Read-only on startup. Mods\\disabled.txt is written only when you explicitly apply changes." Foreground="{StaticResource SkyveMutedBrush}" FontSize="10" Margin="0,8,0,0"/>
                 </Grid>
 
                 <!-- ===== View 3: Compatibility & Conflicts ===== -->
@@ -285,17 +226,17 @@
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="*"/>
                     </Grid.RowDefinitions>
-                    <Border Grid.Row="0" Style="{DynamicResource Card}" Padding="10" Margin="0,0,0,10">
+                    <Border Grid.Row="0" Padding="10" Margin="0,0,0,10">
                         <StackPanel Orientation="Horizontal">
-                            <Button x:Name="StageAllFixesButton" Content="Stage All Fixes (Recommended Disable Set)" Style="{DynamicResource PrimaryButton}" Click="StageAllFixes_Click"/>
-                            <TextBlock x:Name="CompatSummary" Text="" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="12,0,0,0"/>
+                            <Button x:Name="StageAllFixesButton" Content="Stage All Fixes (Recommended Disable Set)" Click="StageAllFixes_Click"/>
+                            <TextBlock x:Name="CompatSummary" Text="" Foreground="{StaticResource SkyveMutedBrush}" VerticalAlignment="Center" Margin="12,0,0,0"/>
                         </StackPanel>
                     </Border>
                     <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
                         <ItemsControl x:Name="FindingsList">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
-                                    <Border Style="{DynamicResource Card}" Margin="0,0,0,10">
+                                    <Expander Header="{Binding Category}" HorizontalAlignment="Stretch" Margin="0,0,0,10">
                                         <Grid>
                                             <Grid.RowDefinitions>
                                                 <RowDefinition Height="Auto"/>
@@ -304,20 +245,20 @@
                                                 <RowDefinition Height="Auto"/>
                                             </Grid.RowDefinitions>
                                             <StackPanel Grid.Row="0" Orientation="Horizontal">
-                                                <Border Style="{DynamicResource CriticalPill}" Margin="0,0,10,0">
+                                                <Border Margin="0,0,10,0">
                                                     <TextBlock Text="{Binding SeverityLabel}" Foreground="{Binding SeverityBrush}" FontSize="10" FontWeight="Bold"/>
                                                 </Border>
-                                                <TextBlock Text="{Binding Category}" FontSize="15" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrightBrush}"/>
+                                                <TextBlock Text="{Binding Category}" FontSize="15" FontWeight="SemiBold" Foreground="{StaticResource SkyveAccentBrightBrush}"/>
                                             </StackPanel>
                                             <TextBlock Grid.Row="1" Text="{Binding Title}" FontWeight="SemiBold" Margin="0,8,0,0"/>
-                                            <TextBlock Grid.Row="2" Text="{Binding ModList}" Foreground="{DynamicResource MutedBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,4,0,0"/>
-                                            <TextBlock Grid.Row="2" Text="{Binding Recommendation}" Foreground="{DynamicResource WarningBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,22,0,0"/>
+                                            <TextBlock Grid.Row="2" Text="{Binding ModList}" Foreground="{StaticResource SkyveMutedBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,4,0,0"/>
+                                            <TextBlock Grid.Row="2" Text="{Binding Recommendation}" Foreground="{StaticResource SkyveWarningBrush}" FontSize="11" TextWrapping="Wrap" Margin="0,22,0,0"/>
                                             <StackPanel Grid.Row="3" Orientation="Horizontal" Margin="0,10,0,0">
-                                                <Button Content="Stage Fix (Disable Redundant)" Style="{DynamicResource PrimaryButton}" Click="StageFix_Click" Tag="{Binding Rule}"/>
-                                                <TextBlock Text="{Binding TargetList}" Foreground="{DynamicResource MutedBrush}" FontSize="10" VerticalAlignment="Center" Margin="8,0,0,0" TextTrimming="CharacterEllipsis"/>
+                                                <Button Content="Stage Fix (Disable Redundant)" Click="StageFix_Click" Tag="{Binding Rule}"/>
+                                                <TextBlock Text="{Binding TargetList}" Foreground="{StaticResource SkyveMutedBrush}" FontSize="10" VerticalAlignment="Center" Margin="8,0,0,0" TextTrimming="CharacterEllipsis"/>
                                             </StackPanel>
                                         </Grid>
-                                    </Border>
+                                    </Expander>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
@@ -331,33 +272,33 @@
                         <RowDefinition Height="*"/>
                         <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
-                    <Border Grid.Row="0" Style="{DynamicResource Card}" Padding="10" Margin="0,0,0,10">
-                        <WrapPanel>
+                    <Border Grid.Row="0" Padding="10" Margin="0,0,0,10">
+                        <StackPanel Orientation="Horizontal">
                             <Button x:Name="SavePlaysetButton" Content="Save New" Click="SavePlaysetButton_Click"/>
                             <Button x:Name="ClonePlaysetButton" Content="Clone" Click="ClonePlaysetButton_Click"/>
                             <Button x:Name="RenamePlaysetButton" Content="Rename" Click="RenamePlaysetButton_Click"/>
                             <Button x:Name="DeletePlaysetButton" Content="Delete" Click="DeletePlaysetButton_Click"/>
                             <Button x:Name="ImportPlaysetButton" Content="Import .json" Click="ImportPlaysetButton_Click"/>
                             <Button x:Name="ExportPlaysetButton" Content="Export .json" Click="ExportPlaysetButton_Click"/>
-                        </WrapPanel>
+                        </StackPanel>
                     </Border>
                     <Grid Grid.Row="1">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="300"/>
                             <ColumnDefinition Width="*"/>
                         </Grid.ColumnDefinitions>
-                        <Border Grid.Column="0" Style="{DynamicResource Card}" Padding="6" Margin="0,0,10,0">
-                            <ListBox x:Name="PlaysetList" SelectionChanged="PlaysetList_SelectionChanged"/>
+                        <Border Grid.Column="0" Padding="6" Margin="0,0,10,0">
+                            <ListView x:Name="PlaysetList" SelectionChanged="PlaysetList_SelectionChanged"/>
                         </Border>
-                        <Border Grid.Column="1" Style="{DynamicResource Card}" Padding="12">
+                        <Border Grid.Column="1" Padding="12">
                             <Grid>
                                 <Grid.RowDefinitions>
                                     <RowDefinition Height="Auto"/>
                                     <RowDefinition Height="*"/>
                                 </Grid.RowDefinitions>
-                                <TextBlock Grid.Row="0" Text="DIFF VS CURRENT disabled.txt" FontSize="11" Foreground="{DynamicResource AccentBrightBrush}" FontWeight="SemiBold" Margin="0,0,0,8"/>
+                                <TextBlock Grid.Row="0" Text="DIFF VS CURRENT disabled.txt" FontSize="11" Foreground="{StaticResource SkyveAccentBrightBrush}" FontWeight="SemiBold" Margin="0,0,0,8"/>
                                 <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-                                    <TextBox x:Name="PlaysetDiffText" Background="Transparent" Foreground="{DynamicResource TextBrush}" IsReadOnly="True"
+                                    <TextBox x:Name="PlaysetDiffText" Background="Transparent" Foreground="{StaticResource SkyveTextBrush}" IsReadOnly="True"
                                              TextWrapping="NoWrap" FontFamily="Consolas" FontSize="11"
                                              Text="Select a playset to preview its diff against the current disabled.txt."/>
                                 </ScrollViewer>
@@ -365,8 +306,8 @@
                         </Border>
                     </Grid>
                     <StackPanel Grid.Row="2" Orientation="Horizontal" Margin="0,10,0,0">
-                        <Button x:Name="ApplyPlaysetButton" Content="Apply Playset" Style="{DynamicResource PrimaryButton}" Click="ApplyPlaysetButton_Click"/>
-                        <TextBlock x:Name="PlaysetStatus" Text="" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="12,0,0,0" TextWrapping="Wrap"/>
+                        <Button x:Name="ApplyPlaysetButton" Content="Apply Playset" Click="ApplyPlaysetButton_Click"/>
+                        <TextBlock x:Name="PlaysetStatus" Text="" Foreground="{StaticResource SkyveMutedBrush}" VerticalAlignment="Center" Margin="12,0,0,0" TextWrapping="Wrap"/>
                     </StackPanel>
                 </Grid>
 
@@ -378,57 +319,53 @@
                         <RowDefinition Height="*"/>
                         <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
-                    <Border Grid.Row="0" Style="{DynamicResource Card}" Padding="10" Margin="0,0,0,10">
+                    <Border Grid.Row="0" Padding="10" Margin="0,0,0,10">
                         <StackPanel Orientation="Horizontal">
-                            <TextBlock Text="Log:" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                            <TextBlock Text="Log:" Foreground="{StaticResource SkyveMutedBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
                             <ComboBox x:Name="LogSourceCombo" Width="150" SelectionChanged="LogSourceCombo_SelectionChanged" SelectedIndex="0">
                                 <ComboBoxItem Content="Player.log"/>
                                 <ComboBoxItem Content="Player-prev.log"/>
                             </ComboBox>
                             <Button x:Name="AnalyzeLogButton" Content="Analyze" Margin="10,0,0,0" Click="AnalyzeLogButton_Click"/>
-                            <TextBlock x:Name="LogPathText" Text="" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="12,0,0,0" TextTrimming="CharacterEllipsis" MaxWidth="500"/>
+                            <TextBlock x:Name="LogPathText" Text="" Foreground="{StaticResource SkyveMutedBrush}" VerticalAlignment="Center" Margin="12,0,0,0" TextTrimming="CharacterEllipsis" MaxWidth="500"/>
                         </StackPanel>
                     </Border>
-                    <Border Grid.Row="1" Style="{DynamicResource Card}" Padding="10" Margin="0,0,0,10">
-                        <WrapPanel x:Name="DiagBanner" TextElement.FontSize="11">
-                            <TextBlock Text="Game: " Foreground="{DynamicResource MutedBrush}"/><TextBlock x:Name="DiagGame" Text="-" Margin="0,0,14,0"/>
-                            <TextBlock Text="GPU: " Foreground="{DynamicResource MutedBrush}"/><TextBlock x:Name="DiagGpu" Text="-" Margin="0,0,14,0"/>
-                            <TextBlock Text="VRAM: " Foreground="{DynamicResource MutedBrush}"/><TextBlock x:Name="DiagVram" Text="-" Margin="0,0,14,0"/>
-                            <TextBlock Text="Engine: " Foreground="{DynamicResource MutedBrush}"/><TextBlock x:Name="DiagEngine" Text="-" Margin="0,0,14,0"/>
-                            <TextBlock Text="Mods: " Foreground="{DynamicResource MutedBrush}"/><TextBlock x:Name="DiagMods" Text="-" Margin="0,0,14,0"/>
-                            <TextBlock Text="Content: " Foreground="{DynamicResource MutedBrush}"/><TextBlock x:Name="DiagContent" Text="-" Margin="0,0,14,0"/>
-                            <TextBlock Text="Harmony: " Foreground="{DynamicResource MutedBrush}"/><TextBlock x:Name="DiagHarmony" Text="-" Margin="0,0,14,0"/>
-                            <TextBlock Text="FrameGen: " Foreground="{DynamicResource MutedBrush}"/><TextBlock x:Name="DiagFrameGen" Text="-"/>
-                        </WrapPanel>
+                    <Border Grid.Row="1" Padding="10" Margin="0,0,0,10">
+                        <StackPanel x:Name="DiagBanner">
+                        <InfoBar x:Name="FrameGenInfo" IsOpen="True" IsClosable="False" Severity="Informational" Title="Frame generation telemetry" Message="Rendered and displayed frame rates can differ. Review log findings below."/>
+                            <TextBlock Text="Game: " Foreground="{StaticResource SkyveMutedBrush}"/><TextBlock x:Name="DiagGame" Text="-" Margin="0,0,14,0"/>
+                            <TextBlock Text="GPU: " Foreground="{StaticResource SkyveMutedBrush}"/><TextBlock x:Name="DiagGpu" Text="-" Margin="0,0,14,0"/>
+                            <TextBlock Text="VRAM: " Foreground="{StaticResource SkyveMutedBrush}"/><TextBlock x:Name="DiagVram" Text="-" Margin="0,0,14,0"/>
+                            <TextBlock Text="Engine: " Foreground="{StaticResource SkyveMutedBrush}"/><TextBlock x:Name="DiagEngine" Text="-" Margin="0,0,14,0"/>
+                            <TextBlock Text="Mods: " Foreground="{StaticResource SkyveMutedBrush}"/><TextBlock x:Name="DiagMods" Text="-" Margin="0,0,14,0"/>
+                            <TextBlock Text="Content: " Foreground="{StaticResource SkyveMutedBrush}"/><TextBlock x:Name="DiagContent" Text="-" Margin="0,0,14,0"/>
+                            <TextBlock Text="Harmony: " Foreground="{StaticResource SkyveMutedBrush}"/><TextBlock x:Name="DiagHarmony" Text="-" Margin="0,0,14,0"/>
+                            <TextBlock Text="FrameGen (displayed FPS may differ from rendered FPS): " Foreground="{StaticResource SkyveMutedBrush}"/><TextBlock x:Name="DiagFrameGen" Text="-"/>
+                        </StackPanel>
                     </Border>
-                    <Border Grid.Row="2" Style="{DynamicResource Card}" Padding="2">
-                        <DataGrid x:Name="DiagnosticsGrid" AutoGenerateColumns="False" CanUserAddRows="False" IsReadOnly="True">
-                            <DataGrid.Columns>
-                                <DataGridTextColumn Header="Severity" Binding="{Binding SeverityLabel}" Width="80"/>
-                                <DataGridTextColumn Header="Category" Binding="{Binding Category}" Width="100"/>
-                                <DataGridTextColumn Header="Count" Binding="{Binding Count}" Width="60"/>
-                                <DataGridTextColumn Header="Finding" Binding="{Binding Title}" Width="300"/>
-                                <DataGridTextColumn Header="Evidence" Binding="{Binding Evidence}" Width="360"/>
-                                <DataGridTextColumn Header="Recommendation" Binding="{Binding Recommendation}" Width="360"/>
-                            </DataGrid.Columns>
-                        </DataGrid>
+                    <Border Grid.Row="2" Padding="2">
+                        <ListView x:Name="DiagnosticsGrid"><ListView.ItemTemplate><DataTemplate>
+ <Expander Header="{Binding Title}" HorizontalAlignment="Stretch"><StackPanel Spacing="6">
+ <TextBlock Text="{Binding SeverityLabel}"/><TextBlock Text="{Binding Category}"/><TextBlock Text="{Binding Count}"/>
+ <TextBlock Text="{Binding Evidence}" TextWrapping="Wrap"/><TextBlock Text="{Binding Recommendation}" TextWrapping="Wrap"/>
+ </StackPanel></Expander></DataTemplate></ListView.ItemTemplate></ListView>
                     </Border>
 
                     <!-- Safe Save Cloner -->
-                    <Border Grid.Row="3" Style="{DynamicResource Card}" Padding="12" Margin="0,10,0,0">
+                    <Border Grid.Row="3" Padding="12" Margin="0,10,0,0">
                         <Grid>
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto"/>
                                 <RowDefinition Height="Auto"/>
                             </Grid.RowDefinitions>
-                            <TextBlock Grid.Row="0" Text="SAFE SAVE CLONER" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrightBrush}"/>
+                            <TextBlock Grid.Row="0" Text="SAFE SAVE CLONER" FontSize="12" FontWeight="SemiBold" Foreground="{StaticResource SkyveAccentBrightBrush}"/>
                             <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,8,0,0">
-                                <TextBlock Text="Source:" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                <TextBlock Text="Source:" Foreground="{StaticResource SkyveMutedBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
                                 <ComboBox x:Name="SaveSourceCombo" Width="200"/>
-                                <TextBlock Text="Clone name:" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="12,0,6,0"/>
+                                <TextBlock Text="Clone name:" Foreground="{StaticResource SkyveMutedBrush}" VerticalAlignment="Center" Margin="12,0,6,0"/>
                                 <TextBox x:Name="CloneNameBox" Width="200"/>
-                                <Button x:Name="CloneSaveButton" Content="Clone Safely" Style="{DynamicResource PrimaryButton}" Click="CloneSaveButton_Click"/>
-                                <TextBlock x:Name="CloneStatus" Text="" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="10,0,0,0" TextWrapping="Wrap"/>
+                                <Button x:Name="CloneSaveButton" Content="Clone Safely" Click="CloneSaveButton_Click"/>
+                                <TextBlock x:Name="CloneStatus" Text="" Foreground="{StaticResource SkyveMutedBrush}" VerticalAlignment="Center" Margin="10,0,0,0" TextWrapping="Wrap"/>
                             </StackPanel>
                         </Grid>
                     </Border>
@@ -436,7 +373,8 @@
             </Grid>
 
             <!-- Footer -->
-            <TextBlock Grid.Row="2" Text="CSM Skyve  |  Read-only on startup  |  Changes require explicit confirmation" Foreground="{DynamicResource MutedBrush}" FontSize="10" Margin="0,8,0,0"/>
+            <TextBlock Grid.Row="2" Text="CSM Skyve  |  Read-only on startup  |  Changes require explicit confirmation" Foreground="{StaticResource SkyveMutedBrush}" FontSize="10" Margin="0,8,0,0"/>
         </Grid>
-    </Grid>
+ </NavigationView>
+ </Grid>
 </Window>
